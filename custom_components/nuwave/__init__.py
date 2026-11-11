@@ -10,7 +10,7 @@ from .api import NuWaveDevice
 from .const import CONF_DEVICE_ID, CONF_LOCAL_KEY, CONF_PROTOCOL_VERSION
 from .coordinator import NuWaveCoordinator
 
-PLATFORMS = [Platform.FAN, Platform.SENSOR, Platform.SWITCH, Platform.SELECT, Platform.BUTTON]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.FAN, Platform.SENSOR, Platform.SWITCH, Platform.SELECT, Platform.BUTTON]
 
 type NuWaveConfigEntry = ConfigEntry[NuWaveCoordinator]
 

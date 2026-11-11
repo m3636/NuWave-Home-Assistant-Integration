@@ -16,27 +16,29 @@ from homeassistant.util.percentage import (
 )
 
 # --- DP ids ---------------------------------------------------------------
-# Source: one live status snapshot + one write test on a real OxyPure 47010
-# (Tuya LAN v3.5). NuWave uses custom ids 101-110, not the standard Tuya
-# purifier ids. VERIFIED = confirmed by toggling on hardware.
-DP_POWER = "1"            # bool, high confidence (unverified)
-DP_AIR_QUALITY = "2"      # numeric value (unverified)
-DP_MODE = "3"             # enum "Manual" | "Auto" (maybe "Sleep") (unverified)
-DP_FAN_SPEED = "4"        # enum "1".."3" (maybe up to "5"): VERIFIED, writable
-DP_TIMER = "19"           # enum, hours setpoint (unverified, options unknown)
-DP_RAW_20 = "20"          # numeric: countdown remaining or filter hours (unknown)
-DP_RAW_21 = "21"          # numeric: countdown remaining or filter hours (unknown)
-DP_ULTIMATE_CLEAN = "101"  # bool (low confidence)
-DP_TURBO = "102"          # bool (low confidence)
-DP_SLEEP = "104"          # bool (low confidence)
-DP_ECO = "106"            # bool (low confidence; 106-110 assignments unclear)
-DP_QUIET_ALARM = "110"    # bool (low confidence)
-# Unassigned so far: 103 (enum, turbo duration/timer?), 105 (enum, eco level?),
-# 107/108/109 (bool: filter resets / indicators). Odor sensor not identified yet.
+# Confirmed on a real OxyPure 47010 (Tuya LAN v3.5) by toggle-and-diff, except
+# where marked unverified. NuWave uses custom ids (101+), not Tuya standard ids.
+DP_POWER = "1"             # bool (device cycles power itself while Eco is on)
+DP_AIR_QUALITY = "2"       # numeric, live, ~1..33
+DP_MODE = "3"              # enum "Manual" | "Auto"
+DP_FAN_SPEED = "4"         # enum "1" (Low) .. "6" (High)
+DP_TIMER = "19"            # enum: 0.5/1/2/4/8/12 h or off (wire encoding not captured)
+DP_TIMER_REMAINING = "20"  # numeric minutes remaining (30..720 seen)
+DP_ODOR = "21"             # numeric, UNVERIFIED best guess (flat at lowest level)
+DP_FILTER_CLEAN_A = "101"  # bool clean-filter indicator (read-only, cleared by app reset)
+DP_TURBO = "103"           # enum: 0.5/1/2 h or off (wire encoding not captured)
+DP_ULTIMATE_CLEAN = "104"  # bool
+DP_SLEEP = "106"           # bool
+DP_ECO = "107"             # bool
+DP_FILTER_CLEAN_B = "109"  # bool clean-filter indicator (read-only, mirrors 101)
+# DP110: possible replace-filter indicator, UNVERIFIED (light was off) -> exposed disabled.
+DP_FILTER_REPLACE = "110"
+# Quiet Alarm (mute) is app-only and does nothing on the device: not exposed.
+# DP5-18 and 22+ are unidentified and unused.
 
 # --- value vocabularies ---------------------------------------------------
 MODE_VALUES = {"auto": "Auto", "manual": "Manual"}  # HA preset -> device value
-FAN_SPEEDS = ["1", "2", "3"]  # ordered slowest -> fastest
+FAN_SPEEDS = ["1", "2", "3", "4", "5", "6"]  # ordered slowest -> fastest
 PRESET_MODES = ["auto"]
 
 
@@ -46,26 +48,31 @@ class DpSpec:
 
     key: str
     dp: str
-    verified: bool = False
+    verified: bool = True
     options: list[str] = field(default_factory=list)
-    # Unverified writes could do the wrong thing, so such entities start disabled.
-    enabled_default: bool = False
+    enabled_default: bool = True
 
 
 SENSORS = [
-    DpSpec("air_quality", DP_AIR_QUALITY, enabled_default=True),
-    DpSpec("raw_dp_20", DP_RAW_20),
-    DpSpec("raw_dp_21", DP_RAW_21),
+    DpSpec("air_quality", DP_AIR_QUALITY),
+    DpSpec("odor", DP_ODOR, verified=False),
+    DpSpec("timer_remaining", DP_TIMER_REMAINING),
+    # Raw enum strings; exposed read-only until the wire encoding is captured.
+    DpSpec("timer_setting", DP_TIMER, enabled_default=False),
+    DpSpec("turbo_setting", DP_TURBO, enabled_default=False),
+]
+BINARY_SENSORS = [
+    DpSpec("clean_filter", DP_FILTER_CLEAN_A),
+    DpSpec("clean_filter_b", DP_FILTER_CLEAN_B, enabled_default=False),
+    DpSpec("replace_filter", DP_FILTER_REPLACE, verified=False, enabled_default=False),
 ]
 SWITCHES = [
     DpSpec("ultimate_clean", DP_ULTIMATE_CLEAN),
-    DpSpec("turbo", DP_TURBO),
     DpSpec("sleep", DP_SLEEP),
     DpSpec("eco", DP_ECO),
-    DpSpec("quiet_alarm", DP_QUIET_ALARM),
 ]
-BUTTONS: list[DpSpec] = []  # filter reset DPs not identified yet
-SELECTS: list[DpSpec] = []  # timer (DP19) options not identified yet
+BUTTONS: list[DpSpec] = []  # filter reset write path not identified yet
+SELECTS: list[DpSpec] = []  # timer/turbo wire encodings not captured yet
 
 
 def speed_to_percentage(value: str | None) -> int | None:

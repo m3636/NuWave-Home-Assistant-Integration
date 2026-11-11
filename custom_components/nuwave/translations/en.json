@@ -13,9 +13,14 @@
   },
   "entity": {
     "sensor": {
-      "air_quality": {"name": "Air quality"}, "raw_dp_20": {"name": "Raw DP 20"}, "raw_dp_21": {"name": "Raw DP 21"}
+      "air_quality": {"name": "Air quality"}, "odor": {"name": "Odor"},
+      "timer_remaining": {"name": "Timer remaining"}, "timer_setting": {"name": "Timer setting"},
+      "turbo_setting": {"name": "Turbo setting"}
     },
-    "switch": {"ultimate_clean": {"name": "Ultimate clean"}, "turbo": {"name": "Turbo"}, "sleep": {"name": "Sleep"}, "eco": {"name": "Eco"}, "quiet_alarm": {"name": "Quiet alarm"}},
-    "select": {}, "button": {}
+    "binary_sensor": {
+      "clean_filter": {"name": "Clean filter needed"}, "clean_filter_b": {"name": "Clean filter needed (DP 109)"},
+      "replace_filter": {"name": "Replace filter needed"}
+    },
+    "switch": {"ultimate_clean": {"name": "Ultimate clean"}, "sleep": {"name": "Sleep"}, "eco": {"name": "Eco"}}
   }
 }
