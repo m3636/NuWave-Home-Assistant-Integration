@@ -7,6 +7,6 @@
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/m3636/NuWave-Home-Assistant-Integration/issues",
-  "requirements": ["tinytuya==1.17.4"],
+  "requirements": ["tinytuya==1.20.0"],
   "version": "0.1.0"
 }
