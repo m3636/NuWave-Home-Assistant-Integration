@@ -11,7 +11,7 @@ from . import NuWaveConfigEntry
 from .dp_map import SENSORS, DpSpec
 from .entity import NuWaveEntity
 
-_PERCENT = {"filter_clean_remaining", "filter_replace_remaining"}
+_PERCENT: set[str] = set()
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: NuWaveConfigEntry, add: AddEntitiesCallback) -> None:
@@ -22,6 +22,7 @@ class NuWaveSensor(NuWaveEntity, SensorEntity):
     def __init__(self, coordinator, entry, spec: DpSpec) -> None:
         super().__init__(coordinator, entry, spec.key)
         self._dp_id = spec.dp
+        self._attr_entity_registry_enabled_default = spec.enabled_default
         if spec.key in _PERCENT:
             self._attr_native_unit_of_measurement = PERCENTAGE
             self._attr_state_class = SensorStateClass.MEASUREMENT

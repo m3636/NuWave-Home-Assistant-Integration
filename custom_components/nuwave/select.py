@@ -19,6 +19,7 @@ class NuWaveSelect(NuWaveEntity, SelectEntity):
     def __init__(self, coordinator, entry, spec: DpSpec) -> None:
         super().__init__(coordinator, entry, spec.key)
         self._dp_id = spec.dp
+        self._attr_entity_registry_enabled_default = spec.enabled_default
         self._attr_options = list(spec.options)
 
     @property

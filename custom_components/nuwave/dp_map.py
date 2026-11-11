@@ -16,56 +16,56 @@ from homeassistant.util.percentage import (
 )
 
 # --- DP ids ---------------------------------------------------------------
-DP_POWER = "1"            # bool                                   (unverified)
-DP_AIR_QUALITY = "2"      # int/enum, higher = worse               (unverified)
-DP_MODE = "3"             # enum: auto | ultimate_clean | manual   (unverified)
-DP_FAN_SPEED = "4"        # enum, see FAN_SPEEDS                   (id unverified)
-DP_ODOR = "5"             # int/enum                               (unverified)
-DP_TIMER = "6"            # enum, see TIMER_OPTIONS                (unverified)
-DP_TURBO = "7"            # bool                                   (unverified)
-DP_SLEEP = "8"            # bool                                   (unverified)
-DP_ECO = "9"              # bool                                   (unverified)
-DP_QUIET_ALARM = "10"     # bool                                   (unverified)
-DP_FILTER_CLEAN = "11"    # int percent remaining                  (unverified)
-DP_FILTER_REPLACE = "12"  # int percent remaining                  (unverified)
-DP_RESET_CLEAN = "13"     # bool, write True to reset              (unverified)
-DP_RESET_REPLACE = "14"   # bool, write True to reset              (unverified)
+# Source: one live status snapshot + one write test on a real OxyPure 47010
+# (Tuya LAN v3.5). NuWave uses custom ids 101-110, not the standard Tuya
+# purifier ids. VERIFIED = confirmed by toggling on hardware.
+DP_POWER = "1"            # bool, high confidence (unverified)
+DP_AIR_QUALITY = "2"      # numeric value (unverified)
+DP_MODE = "3"             # enum "Manual" | "Auto" (maybe "Sleep") (unverified)
+DP_FAN_SPEED = "4"        # enum "1".."3" (maybe up to "5"): VERIFIED, writable
+DP_TIMER = "19"           # enum, hours setpoint (unverified, options unknown)
+DP_RAW_20 = "20"          # numeric: countdown remaining or filter hours (unknown)
+DP_RAW_21 = "21"          # numeric: countdown remaining or filter hours (unknown)
+DP_ULTIMATE_CLEAN = "101"  # bool (low confidence)
+DP_TURBO = "102"          # bool (low confidence)
+DP_SLEEP = "104"          # bool (low confidence)
+DP_ECO = "106"            # bool (low confidence; 106-110 assignments unclear)
+DP_QUIET_ALARM = "110"    # bool (low confidence)
+# Unassigned so far: 103 (enum, turbo duration/timer?), 105 (enum, eco level?),
+# 107/108/109 (bool: filter resets / indicators). Odor sensor not identified yet.
 
 # --- value vocabularies ---------------------------------------------------
-MODES = ["auto", "ultimate_clean", "manual"]
-FAN_SPEEDS = ["low", "medium", "high"]  # ordered slowest -> fastest
-TIMER_OPTIONS = ["off", "0.5h", "1h", "2h", "4h", "8h", "12h"]
-# Preset modes exposed on the fan entity (subset of MODES).
-PRESET_MODES = ["auto", "ultimate_clean"]
+MODE_VALUES = {"auto": "Auto", "manual": "Manual"}  # HA preset -> device value
+FAN_SPEEDS = ["1", "2", "3"]  # ordered slowest -> fastest
+PRESET_MODES = ["auto"]
 
 
 @dataclass(frozen=True)
 class DpSpec:
-    """Describes one data point and the entity metadata derived from it."""
+    """One data point and the entity metadata derived from it."""
 
     key: str
     dp: str
     verified: bool = False
     options: list[str] = field(default_factory=list)
+    # Unverified writes could do the wrong thing, so such entities start disabled.
+    enabled_default: bool = False
 
 
 SENSORS = [
-    DpSpec("air_quality", DP_AIR_QUALITY),
-    DpSpec("odor", DP_ODOR),
-    DpSpec("filter_clean_remaining", DP_FILTER_CLEAN),
-    DpSpec("filter_replace_remaining", DP_FILTER_REPLACE),
+    DpSpec("air_quality", DP_AIR_QUALITY, enabled_default=True),
+    DpSpec("raw_dp_20", DP_RAW_20),
+    DpSpec("raw_dp_21", DP_RAW_21),
 ]
 SWITCHES = [
+    DpSpec("ultimate_clean", DP_ULTIMATE_CLEAN),
     DpSpec("turbo", DP_TURBO),
     DpSpec("sleep", DP_SLEEP),
     DpSpec("eco", DP_ECO),
     DpSpec("quiet_alarm", DP_QUIET_ALARM),
 ]
-BUTTONS = [
-    DpSpec("reset_clean_filter", DP_RESET_CLEAN),
-    DpSpec("reset_replace_filter", DP_RESET_REPLACE),
-]
-SELECTS = [DpSpec("timer", DP_TIMER, options=TIMER_OPTIONS)]
+BUTTONS: list[DpSpec] = []  # filter reset DPs not identified yet
+SELECTS: list[DpSpec] = []  # timer (DP19) options not identified yet
 
 
 def speed_to_percentage(value: str | None) -> int | None:

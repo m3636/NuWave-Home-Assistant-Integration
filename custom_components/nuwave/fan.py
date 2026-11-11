@@ -10,7 +10,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import NuWaveConfigEntry
 from .dp_map import (
-    DP_FAN_SPEED, DP_MODE, DP_POWER, FAN_SPEEDS, PRESET_MODES,
+    DP_FAN_SPEED, DP_MODE, DP_POWER, FAN_SPEEDS, MODE_VALUES, PRESET_MODES,
     percentage_to_speed, speed_to_percentage,
 )
 from .entity import NuWaveEntity
@@ -44,15 +44,17 @@ class NuWavePurifierFan(NuWaveEntity, FanEntity):
 
     @property
     def preset_mode(self) -> str | None:
-        mode = self._dp(DP_MODE)
-        return mode if mode in PRESET_MODES else None
+        for preset, value in MODE_VALUES.items():
+            if value == self._dp(DP_MODE):
+                return preset if preset in PRESET_MODES else None
+        return None
 
     async def async_turn_on(self, percentage: int | None = None, preset_mode: str | None = None, **kwargs: Any) -> None:
         dps: dict[str, Any] = {DP_POWER: True}
         if preset_mode is not None:
-            dps[DP_MODE] = preset_mode
+            dps[DP_MODE] = MODE_VALUES[preset_mode]
         elif percentage is not None:
-            dps.update({DP_MODE: "manual", DP_FAN_SPEED: percentage_to_speed(percentage)})
+            dps.update({DP_MODE: MODE_VALUES["manual"], DP_FAN_SPEED: percentage_to_speed(percentage)})
         await self.coordinator.async_set_dps(dps)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
@@ -63,8 +65,8 @@ class NuWavePurifierFan(NuWaveEntity, FanEntity):
             await self.async_turn_off()
             return
         await self.coordinator.async_set_dps(
-            {DP_POWER: True, DP_MODE: "manual", DP_FAN_SPEED: percentage_to_speed(percentage)}
+            {DP_POWER: True, DP_MODE: MODE_VALUES["manual"], DP_FAN_SPEED: percentage_to_speed(percentage)}
         )
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
-        await self.coordinator.async_set_dps({DP_POWER: True, DP_MODE: preset_mode})
+        await self.coordinator.async_set_dps({DP_POWER: True, DP_MODE: MODE_VALUES[preset_mode]})

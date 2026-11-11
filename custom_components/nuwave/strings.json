@@ -13,11 +13,9 @@
   },
   "entity": {
     "sensor": {
-      "air_quality": {"name": "Air quality"}, "odor": {"name": "Odor"},
-      "filter_clean_remaining": {"name": "Clean filter remaining"}, "filter_replace_remaining": {"name": "Replace filter remaining"}
+      "air_quality": {"name": "Air quality"}, "raw_dp_20": {"name": "Raw DP 20"}, "raw_dp_21": {"name": "Raw DP 21"}
     },
-    "switch": {"turbo": {"name": "Turbo"}, "sleep": {"name": "Sleep"}, "eco": {"name": "Eco"}, "quiet_alarm": {"name": "Quiet alarm"}},
-    "select": {"timer": {"name": "Timer"}},
-    "button": {"reset_clean_filter": {"name": "Reset clean filter"}, "reset_replace_filter": {"name": "Reset replace filter"}}
+    "switch": {"ultimate_clean": {"name": "Ultimate clean"}, "turbo": {"name": "Turbo"}, "sleep": {"name": "Sleep"}, "eco": {"name": "Eco"}, "quiet_alarm": {"name": "Quiet alarm"}},
+    "select": {}, "button": {}
   }
 }

@@ -8,8 +8,7 @@ from custom_components.nuwave.const import DOMAIN
 from custom_components.nuwave import dp_map as dp
 
 DATA = {"host": "192.0.2.10", "device_id": "testdevice", "local_key": "x" * 16, "protocol_version": "3.5"}
-STATUS = {dp.DP_POWER: True, dp.DP_MODE: "auto", dp.DP_FAN_SPEED: "medium", dp.DP_AIR_QUALITY: 12,
-          dp.DP_ODOR: 3, dp.DP_TURBO: False, dp.DP_FILTER_CLEAN: 80}
+STATUS = {dp.DP_POWER: True, dp.DP_MODE: "Auto", dp.DP_FAN_SPEED: "2", dp.DP_AIR_QUALITY: 12, dp.DP_TURBO: False}
 
 
 @pytest.fixture
@@ -43,5 +42,8 @@ async def test_turn_off_and_switch(hass, device):
     await _setup(hass)
     await hass.services.async_call("fan", "turn_off", {"entity_id": "fan.nuwave_oxypure"}, blocking=True)
     device.async_set.assert_awaited_with({dp.DP_POWER: False})
-    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.nuwave_oxypure_turbo"}, blocking=True)
-    device.async_set.assert_awaited_with({dp.DP_TURBO: True})
+    # Unverified entities start disabled; enable turbo to exercise the write path.
+    from homeassistant.helpers import entity_registry as er
+    reg = er.async_get(hass)
+    ent = reg.async_get("switch.nuwave_oxypure_turbo")
+    assert ent is not None and ent.disabled

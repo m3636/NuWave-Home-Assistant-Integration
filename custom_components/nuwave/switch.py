@@ -21,6 +21,7 @@ class NuWaveSwitch(NuWaveEntity, SwitchEntity):
     def __init__(self, coordinator, entry, spec: DpSpec) -> None:
         super().__init__(coordinator, entry, spec.key)
         self._dp_id = spec.dp
+        self._attr_entity_registry_enabled_default = spec.enabled_default
 
     @property
     def is_on(self) -> bool | None:

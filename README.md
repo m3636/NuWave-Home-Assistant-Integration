@@ -4,13 +4,12 @@ Local-polling custom integration for the **NuWave OxyPure 47010** (a Tuya-based 
 
 ## Entities
 - **Fan**: power, speed, presets *Auto* and *Ultimate Clean*
-- **Sensors**: air quality, odor, filter remaining (clean / replace)
-- **Switches**: Turbo, Sleep, Eco, Quiet alarm
-- **Select**: shut-off timer
-- **Buttons**: reset clean filter / replace filter
+- **Sensors**: air quality (plus disabled raw DP 20/21 for mapping)
+- **Switches** (disabled by default until DPs are verified): Ultimate clean, Turbo, Sleep, Eco, Quiet alarm
+- Odor, timer select and filter reset buttons: pending DP identification
 
 ## Status: alpha
-Only the fan-speed data point is confirmed on hardware. All other DPs in
+Only the fan-speed data point (DP 4) is confirmed on hardware; the map comes from a live status snapshot (NuWave uses custom ids 101-110). All other DPs in
 [`dp_map.py`](custom_components/nuwave/dp_map.py) are **unverified drafts** and
 will be corrected after a live mapping session. That file is the only place DP ids live.
 
