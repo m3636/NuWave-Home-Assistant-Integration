@@ -1,0 +1,23 @@
+{
+  "config": {
+    "step": {
+      "user": {"title": "NuWave OxyPure", "description": "Devices found on your network. Pick one or enter details manually.", "data": {"device": "Device"}},
+      "manual": {
+        "title": "Device details",
+        "description": "The local key is required. See the README for how to obtain it.",
+        "data": {"host": "IP address", "device_id": "Device ID", "local_key": "Local key", "protocol_version": "Protocol version"}
+      }
+    },
+    "error": {"cannot_connect": "Could not reach the purifier on the local network.", "invalid_auth": "The local key or protocol version was rejected."},
+    "abort": {"already_configured": "This purifier is already configured."}
+  },
+  "entity": {
+    "sensor": {
+      "air_quality": {"name": "Air quality"}, "odor": {"name": "Odor"},
+      "filter_clean_remaining": {"name": "Clean filter remaining"}, "filter_replace_remaining": {"name": "Replace filter remaining"}
+    },
+    "switch": {"turbo": {"name": "Turbo"}, "sleep": {"name": "Sleep"}, "eco": {"name": "Eco"}, "quiet_alarm": {"name": "Quiet alarm"}},
+    "select": {"timer": {"name": "Timer"}},
+    "button": {"reset_clean_filter": {"name": "Reset clean filter"}, "reset_replace_filter": {"name": "Reset replace filter"}}
+  }
+}
