@@ -8,7 +8,7 @@ from custom_components.nuwave.const import DOMAIN
 from custom_components.nuwave import dp_map as dp
 
 DATA = {"host": "192.0.2.10", "device_id": "testdevice", "local_key": "x" * 16, "protocol_version": "3.5"}
-STATUS = {dp.DP_POWER: True, dp.DP_MODE: "Auto", dp.DP_FAN_SPEED: "3", dp.DP_AIR_QUALITY: 12, dp.DP_ECO: False, dp.DP_FILTER_CLEAN_A: True, dp.DP_TIMER_REMAINING: 90}
+STATUS = {dp.DP_POWER: True, dp.DP_MODE: "Auto", dp.DP_FAN_SPEED: "3", dp.DP_AIR_QUALITY: 12, dp.DP_ECO: False, dp.DP_ODOR: "2", dp.DP_FILTER_CLEAN_A: True, dp.DP_TIMER_REMAINING: 90}
 
 
 @pytest.fixture
@@ -58,3 +58,8 @@ async def test_timer_select_maps_values(hass, device):
         "select", "select_option",
         {"entity_id": "select.nuwave_oxypure_timer", "option": "4h"}, blocking=True)
     device.async_set.assert_awaited_with({dp.DP_TIMER: "3"})
+
+
+async def test_odor_reads_dp105(hass, device):
+    await _setup(hass)
+    assert hass.states.get("sensor.nuwave_oxypure_odor").state == "2"

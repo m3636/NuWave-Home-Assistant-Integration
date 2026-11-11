@@ -24,7 +24,7 @@ DP_MODE = "3"              # enum "Manual" | "Auto"
 DP_FAN_SPEED = "4"         # enum "1" (Low) .. "6" (High); reads "cancel" when off
 DP_TIMER = "19"            # enum, see TIMER_OPTIONS
 DP_TIMER_REMAINING = "20"  # numeric minutes remaining (30..720 seen)
-DP_ODOR = "21"             # numeric, UNVERIFIED best guess (flat at lowest level)
+DP_ODOR = "105"            # enum "1".."3" odor level (confirmed against app bars)
 DP_FILTER_CLEAN_A = "101"  # bool clean-filter indicator (read-only, cleared by app reset)
 DP_TURBO = "103"           # enum, see TURBO_OPTIONS
 DP_ULTIMATE_CLEAN = "104"  # bool
@@ -34,7 +34,7 @@ DP_FILTER_CLEAN_B = "109"  # bool clean-filter indicator (read-only, mirrors 101
 # DP110: possible replace-filter indicator, UNVERIFIED (light was off) -> exposed disabled.
 DP_FILTER_REPLACE = "110"
 # Quiet Alarm (mute) is app-only and does nothing on the device: not exposed.
-# DP5-18 and 22+ are unidentified and unused.
+# DP21 is unidentified (NOT odor); DP5-18, 22+, 102, 108 unused.
 
 # --- value vocabularies ---------------------------------------------------
 MODE_VALUES = {"auto": "Auto", "manual": "Manual"}  # HA preset -> device value
@@ -58,7 +58,7 @@ class DpSpec:
 
 SENSORS = [
     DpSpec("air_quality", DP_AIR_QUALITY),
-    DpSpec("odor", DP_ODOR, verified=False),
+    DpSpec("odor", DP_ODOR),
     DpSpec("timer_remaining", DP_TIMER_REMAINING),
 ]
 BINARY_SENSORS = [

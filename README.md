@@ -4,7 +4,7 @@ Local-polling custom integration for the **NuWave OxyPure 47010** (a Tuya-based 
 
 ## Entities
 - **Fan**: power, 6 speeds, *Auto* preset (Manual is implied by setting a speed)
-- **Sensors**: air quality, odor (best-guess DP, flat so far), timer remaining
+- **Sensors**: air quality, odor level (1-3), timer remaining
 - **Switches**: Ultimate Clean, Sleep, Eco
 - **Selects**: shut-off timer (0.5-12 h/off), Turbo (0.5-2 h/off)
 - **Binary sensors**: clean-filter needed (replace-filter indicator is disabled, unverified)
@@ -12,7 +12,7 @@ Local-polling custom integration for the **NuWave OxyPure 47010** (a Tuya-based 
 - Quiet Alarm is app-only (no effect on the device), so it is not exposed.
 
 ## Status: alpha
-The DP map ([`dp_map.py`](custom_components/nuwave/dp_map.py), the only place ids live) was confirmed by toggle-and-diff on one device; DP21 (odor) and DP110 are unverified.
+The DP map ([`dp_map.py`](custom_components/nuwave/dp_map.py), the only place ids live) was confirmed by toggle-and-diff on one device; DP110 (replace filter) is unverified.
 
 ## Setup
 Add via *Settings → Devices & services → Add integration → NuWave Air Purifier*.

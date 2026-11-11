@@ -34,4 +34,10 @@ class NuWaveSensor(NuWaveEntity, SensorEntity):
 
     @property
     def native_value(self):
-        return self._dp(self._dp_id)
+        v = self._dp(self._dp_id)
+        if self._attr_translation_key == "odor":  # enum string "1".."3" -> level
+            try:
+                return int(v)
+            except (TypeError, ValueError):
+                return None
+        return v
