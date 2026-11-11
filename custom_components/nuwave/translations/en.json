@@ -14,13 +14,13 @@
   "entity": {
     "sensor": {
       "air_quality": {"name": "Air quality"}, "odor": {"name": "Odor"},
-      "timer_remaining": {"name": "Timer remaining"}, "timer_setting": {"name": "Timer setting"},
-      "turbo_setting": {"name": "Turbo setting"}
+      "timer_remaining": {"name": "Timer remaining"}
     },
     "binary_sensor": {
       "clean_filter": {"name": "Clean filter needed"}, "clean_filter_b": {"name": "Clean filter needed (DP 109)"},
       "replace_filter": {"name": "Replace filter needed"}
     },
-    "switch": {"ultimate_clean": {"name": "Ultimate clean"}, "sleep": {"name": "Sleep"}, "eco": {"name": "Eco"}}
+    "switch": {"ultimate_clean": {"name": "Ultimate clean"}, "sleep": {"name": "Sleep"}, "eco": {"name": "Eco"}},
+    "select": {"timer": {"name": "Timer"}, "turbo": {"name": "Turbo"}}
   }
 }

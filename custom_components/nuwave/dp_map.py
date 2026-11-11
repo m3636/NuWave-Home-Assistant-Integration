@@ -21,12 +21,12 @@ from homeassistant.util.percentage import (
 DP_POWER = "1"             # bool (device cycles power itself while Eco is on)
 DP_AIR_QUALITY = "2"       # numeric, live, ~1..33
 DP_MODE = "3"              # enum "Manual" | "Auto"
-DP_FAN_SPEED = "4"         # enum "1" (Low) .. "6" (High)
-DP_TIMER = "19"            # enum: 0.5/1/2/4/8/12 h or off (wire encoding not captured)
+DP_FAN_SPEED = "4"         # enum "1" (Low) .. "6" (High); reads "cancel" when off
+DP_TIMER = "19"            # enum, see TIMER_OPTIONS
 DP_TIMER_REMAINING = "20"  # numeric minutes remaining (30..720 seen)
 DP_ODOR = "21"             # numeric, UNVERIFIED best guess (flat at lowest level)
 DP_FILTER_CLEAN_A = "101"  # bool clean-filter indicator (read-only, cleared by app reset)
-DP_TURBO = "103"           # enum: 0.5/1/2 h or off (wire encoding not captured)
+DP_TURBO = "103"           # enum, see TURBO_OPTIONS
 DP_ULTIMATE_CLEAN = "104"  # bool
 DP_SLEEP = "106"           # bool
 DP_ECO = "107"             # bool
@@ -40,6 +40,9 @@ DP_FILTER_REPLACE = "110"
 MODE_VALUES = {"auto": "Auto", "manual": "Manual"}  # HA preset -> device value
 FAN_SPEEDS = ["1", "2", "3", "4", "5", "6"]  # ordered slowest -> fastest
 PRESET_MODES = ["auto"]
+# select option -> device value (confirmed)
+TIMER_OPTIONS = {"0.5h": "0", "1h": "1", "2h": "2", "4h": "3", "8h": "4", "12h": "5", "off": "6"}
+TURBO_OPTIONS = {"0.5h": "1", "1h": "2", "2h": "3", "off": "4"}
 
 
 @dataclass(frozen=True)
@@ -49,7 +52,7 @@ class DpSpec:
     key: str
     dp: str
     verified: bool = True
-    options: list[str] = field(default_factory=list)
+    options: dict[str, str] = field(default_factory=dict)
     enabled_default: bool = True
 
 
@@ -57,9 +60,6 @@ SENSORS = [
     DpSpec("air_quality", DP_AIR_QUALITY),
     DpSpec("odor", DP_ODOR, verified=False),
     DpSpec("timer_remaining", DP_TIMER_REMAINING),
-    # Raw enum strings; exposed read-only until the wire encoding is captured.
-    DpSpec("timer_setting", DP_TIMER, enabled_default=False),
-    DpSpec("turbo_setting", DP_TURBO, enabled_default=False),
 ]
 BINARY_SENSORS = [
     DpSpec("clean_filter", DP_FILTER_CLEAN_A),
@@ -72,7 +72,10 @@ SWITCHES = [
     DpSpec("eco", DP_ECO),
 ]
 BUTTONS: list[DpSpec] = []  # filter reset write path not identified yet
-SELECTS: list[DpSpec] = []  # timer/turbo wire encodings not captured yet
+SELECTS = [
+    DpSpec("timer", DP_TIMER, options=TIMER_OPTIONS),
+    DpSpec("turbo", DP_TURBO, options=TURBO_OPTIONS),
+]
 
 
 def speed_to_percentage(value: str | None) -> int | None:

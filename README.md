@@ -6,8 +6,9 @@ Local-polling custom integration for the **NuWave OxyPure 47010** (a Tuya-based 
 - **Fan**: power, 6 speeds, *Auto* preset (Manual is implied by setting a speed)
 - **Sensors**: air quality, odor (best-guess DP, flat so far), timer remaining
 - **Switches**: Ultimate Clean, Sleep, Eco
+- **Selects**: shut-off timer (0.5-12 h/off), Turbo (0.5-2 h/off)
 - **Binary sensors**: clean-filter needed (replace-filter indicator is disabled, unverified)
-- Disabled raw sensors for the timer and Turbo settings. Timer/Turbo selects and filter-reset buttons are pending: their wire encodings and write path were not captured.
+- Filter-reset buttons are pending: the write path the app uses was not captured.
 - Quiet Alarm is app-only (no effect on the device), so it is not exposed.
 
 ## Status: alpha

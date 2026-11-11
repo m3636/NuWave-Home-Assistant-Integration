@@ -50,3 +50,11 @@ async def test_diagnostics_entities(hass, device):
     await _setup(hass)
     assert hass.states.get("binary_sensor.nuwave_oxypure_clean_filter_needed").state == "on"
     assert hass.states.get("sensor.nuwave_oxypure_timer_remaining").state == "90"
+
+
+async def test_timer_select_maps_values(hass, device):
+    await _setup(hass)
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.nuwave_oxypure_timer", "option": "4h"}, blocking=True)
+    device.async_set.assert_awaited_with({dp.DP_TIMER: "3"})

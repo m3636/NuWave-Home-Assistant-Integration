@@ -20,12 +20,13 @@ class NuWaveSelect(NuWaveEntity, SelectEntity):
         super().__init__(coordinator, entry, spec.key)
         self._dp_id = spec.dp
         self._attr_entity_registry_enabled_default = spec.enabled_default
+        self._to_device = spec.options
+        self._from_device = {v: k for k, v in spec.options.items()}
         self._attr_options = list(spec.options)
 
     @property
     def current_option(self) -> str | None:
-        v = self._dp(self._dp_id)
-        return v if v in self._attr_options else None
+        return self._from_device.get(self._dp(self._dp_id))
 
     async def async_select_option(self, option: str) -> None:
-        await self.coordinator.async_set_dps({self._dp_id: option})
+        await self.coordinator.async_set_dps({self._dp_id: self._to_device[option]})
