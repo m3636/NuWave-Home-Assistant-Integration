@@ -63,8 +63,9 @@ class NuWaveDevice:
     exponential backoff. Results reach the event loop via
     ``loop.call_soon_threadsafe``.
 
-    UNVERIFIED on a real device: push frames, heartbeat cadence and the
-    single-client behaviour are implemented from the tinytuya 1.20.0 source.
+    Pushed updates are confirmed on an OxyPure 47010. UNVERIFIED on a real
+    device: heartbeat cadence and the single-client behaviour, implemented from
+    the tinytuya 1.20.0 source.
     """
 
     def __init__(self, host: str, device_id: str, local_key: str, version: str) -> None:

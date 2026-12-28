@@ -18,8 +18,8 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-# Pushed updates arrive immediately where the firmware sends them; that is not yet
-# confirmed on hardware, so keep polling often enough to be usable without them.
+# The purifier pushes its changes. The poll is how a link that died silently (e.g.
+# the unit lost power) gets noticed, because heartbeats alone do not reveal it.
 FALLBACK_SCAN_INTERVAL = 30  # seconds
 # Entities stay available (with stale data) this long after the link drops.
 UNAVAILABLE_AFTER = 60  # seconds
