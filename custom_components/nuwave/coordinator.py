@@ -4,17 +4,24 @@ from __future__ import annotations
 
 from datetime import timedelta
 import logging
+import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import NuWaveAuthError, NuWaveDevice, NuWaveError
-from .const import DEFAULT_SCAN_INTERVAL, DOMAIN
+from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
+
+# Push is the primary path; polling is only a safety net and initial state.
+FALLBACK_SCAN_INTERVAL = 120  # seconds
+# Entities stay available (with stale data) this long after the link drops.
+UNAVAILABLE_AFTER = 60  # seconds
 
 
 class NuWaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -26,9 +33,54 @@ class NuWaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER,
             config_entry=entry,
             name=DOMAIN,
-            update_interval=timedelta(seconds=DEFAULT_SCAN_INTERVAL),
+            update_interval=timedelta(seconds=FALLBACK_SCAN_INTERVAL),
         )
         self.device = device
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._down_timer: CALLBACK_TYPE | None = None
+
+    @callback
+    def async_start_push(self) -> None:
+        """Subscribe to pushed DP updates and connection changes."""
+        self._unsubs.append(self.device.async_add_listener(self._handle_push))
+        self._unsubs.append(self.device.async_add_state_listener(self._handle_state))
+        if not self.device.connected:
+            self._handle_state(False, self.device.auth_failed)
+
+    @callback
+    def async_stop_push(self) -> None:
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+        self._cancel_down_timer()
+
+    @callback
+    def _handle_push(self, dps: dict[str, Any]) -> None:
+        self.async_set_updated_data({**(self.data or {}), **dps})
+
+    @callback
+    def _handle_state(self, connected: bool, auth_failed: bool) -> None:
+        if connected:
+            self._cancel_down_timer()
+        elif auth_failed:
+            self._cancel_down_timer()
+            # The next refresh raises ConfigEntryAuthFailed, which starts reauth.
+            self.hass.async_create_task(self.async_request_refresh())
+        elif self._down_timer is None:
+            self._down_timer = async_call_later(self.hass, UNAVAILABLE_AFTER, self._mark_unavailable)
+
+    @callback
+    def _cancel_down_timer(self) -> None:
+        if self._down_timer is not None:
+            self._down_timer()
+            self._down_timer = None
+
+    @callback
+    def _mark_unavailable(self, _now: Any) -> None:
+        self._down_timer = None
+        if not self.device.connected:
+            self.last_update_success = False
+            self.async_update_listeners()
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
@@ -36,6 +88,10 @@ class NuWaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except NuWaveAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except NuWaveError as err:
+            down = self.device.down_since
+            if self.data is not None and down is not None and time.monotonic() - down < UNAVAILABLE_AFTER:
+                # Brief outage: keep the last known state instead of flapping.
+                return self.data
             raise UpdateFailed(str(err)) from err
 
     async def async_set_dps(self, dps: dict[str, Any]) -> None:

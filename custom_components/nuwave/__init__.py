@@ -23,7 +23,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: NuWaveConfigEntry) -> bo
         entry.data[CONF_PROTOCOL_VERSION],
     )
     coordinator = NuWaveCoordinator(hass, entry, device)
-    await coordinator.async_config_entry_first_refresh()
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except BaseException:
+        await device.async_close()  # do not leak the worker thread
+        raise
+    coordinator.async_start_push()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
@@ -31,5 +36,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: NuWaveConfigEntry) -> bo
 
 async def async_unload_entry(hass: HomeAssistant, entry: NuWaveConfigEntry) -> bool:
     if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        entry.runtime_data.async_stop_push()
         await entry.runtime_data.device.async_close()
     return unloaded
