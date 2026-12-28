@@ -23,3 +23,7 @@ Never post your device ID or local key publicly.
 
 ## Development
 `pip install pytest-homeassistant-custom-component tinytuya && pytest`
+
+## License
+
+[MIT](LICENSE). Free to use, modify and redistribute.
