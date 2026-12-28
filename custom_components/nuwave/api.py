@@ -363,7 +363,11 @@ class NuWaveDevice:
                 _LOGGER.debug("Wrote: %s", cmd.dps)
                 if reply:
                     _LOGGER.debug("Reply to write: %s", reply)
-                    self._post(self._dispatch_update, reply)
+                    # A written DP can be reported mid-change (speed 1 on the way
+                    # to 3), so only the other DPs are applied from this reply.
+                    others = {k: v for k, v in reply.items() if k not in (cmd.dps or {})}
+                    if others:
+                        self._post(self._dispatch_update, others)
                 result = None
         except NuWaveAuthError as err:
             if self._auth_failed is None:  # not confirmed by _connect yet
