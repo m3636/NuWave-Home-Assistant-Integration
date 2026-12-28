@@ -72,6 +72,15 @@ class FakeDevice:
     async def async_close(self):
         return None
 
+    connected = True
+
+    # Push API used by the coordinator (no push in these tests).
+    def async_add_listener(self, cb):
+        return lambda: None
+
+    def async_add_state_listener(self, cb):
+        return lambda: None
+
 
 @pytest.fixture(autouse=True)
 def fake_device():

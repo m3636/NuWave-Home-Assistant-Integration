@@ -10,14 +10,22 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST
 from homeassistant.helpers import selector
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import NuWaveAuthError, NuWaveDevice, NuWaveError, scan_lan
+from .cloud import (
+    REGION_HOSTS, CloudAuthError, CloudDevice, CloudNoDevicesError, CloudPermissionError,
+    TuyaCloudClient,
+)
 from .const import (
     CONF_DEVICE_ID, CONF_LOCAL_KEY, CONF_PROTOCOL_VERSION, DEFAULT_PROTOCOL_VERSION,
     DOMAIN, SUPPORTED_PROTOCOL_VERSIONS,
 )
 
 MANUAL = "__manual__"
+CLOUD_REGION = "region"
+CLOUD_ACCESS_ID = "access_id"
+CLOUD_SECRET_FIELD = "access_secret"
 
 
 class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -26,8 +34,16 @@ class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._found: dict[str, dict[str, str]] = {}
         self._prefill: dict[str, str] = {}
+        # Guided setup state. Held in memory only; the Tuya IoT credentials are
+        # never put in the config entry. The fetched local key is (it is needed).
+        self._cloud_devices: dict[str, CloudDevice] = {}
+        self._cloud_choice: CloudDevice | None = None
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """First step: guided setup via the user's Tuya IoT project, or manual entry."""
+        return self.async_show_menu(step_id="user", menu_options=["guided", "local"])
+
+    async def async_step_local(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Scan the LAN; let the user pick a device or go manual."""
         if user_input is not None:
             choice = user_input["device"]
@@ -45,7 +61,7 @@ class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
             for h, d in self._found.items()
         ] + [selector.SelectOptionDict(value=MANUAL, label="Enter manually")]
         return self.async_show_form(
-            step_id="user",
+            step_id="local",
             data_schema=vol.Schema({vol.Required("device"): selector.SelectSelector(
                 selector.SelectSelectorConfig(options=options))}),
         )
@@ -78,6 +94,104 @@ class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
                          or DEFAULT_PROTOCOL_VERSION): vol.In(SUPPORTED_PROTOCOL_VERSIONS),
         })
         return self.async_show_form(step_id="manual", data_schema=schema, errors=errors)
+
+    # ---- Guided setup (Tuya IoT developer project) -------------------------------------
+
+    async def async_step_guided(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Collect region + Access ID/Secret of the user's own Tuya IoT project."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            client = TuyaCloudClient(
+                async_get_clientsession(self.hass), user_input[CLOUD_REGION],
+                user_input[CLOUD_ACCESS_ID], user_input[CLOUD_SECRET_FIELD],
+            )
+            try:
+                devices = await client.async_list_devices()
+            except CloudAuthError:
+                errors["base"] = "cloud_invalid_auth"
+            except CloudPermissionError:
+                errors["base"] = "cloud_permission"
+            except CloudNoDevicesError:
+                # Typical for white-label (OEM) app accounts: fail soft to a menu.
+                return await self.async_step_cloud_no_devices()
+            except Exception:  # noqa: BLE001 - network/unknown; message never includes secrets
+                errors["base"] = "cloud_cannot_connect"
+            else:
+                self._cloud_devices = {d.device_id: d for d in devices}
+                return await self.async_step_pick_device()
+        region = (user_input or {}).get(CLOUD_REGION, "us")
+        schema = vol.Schema({
+            vol.Required(CLOUD_REGION, default=region): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=list(REGION_HOSTS), translation_key="cloud_region",
+                    mode=selector.SelectSelectorMode.DROPDOWN)),
+            vol.Required(CLOUD_ACCESS_ID): str,
+            vol.Required(CLOUD_SECRET_FIELD): selector.TextSelector(
+                selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+        })
+        return self.async_show_form(step_id="guided", data_schema=schema, errors=errors)
+
+    async def async_step_cloud_no_devices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Nothing linked to the project: offer retry or manual entry."""
+        return self.async_show_menu(step_id="cloud_no_devices", menu_options=["guided", "local"])
+
+    async def async_step_pick_device(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Choose which cloud device is the purifier, then look for its LAN address."""
+        if user_input is not None:
+            self._cloud_choice = self._cloud_devices[user_input["device"]]
+            self._prefill = {}
+            try:
+                found = await self.hass.async_add_executor_job(scan_lan)
+            except Exception:  # noqa: BLE001 - discovery is best effort
+                found = []
+            for d in found:
+                if d["device_id"] == self._cloud_choice.device_id:
+                    self._prefill = d
+            return await self.async_step_guided_connect()
+        options = [
+            selector.SelectOptionDict(value=d.device_id, label=d.label)
+            for d in self._cloud_devices.values()
+        ]
+        return self.async_show_form(
+            step_id="pick_device",
+            data_schema=vol.Schema({vol.Required("device"): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=options))}),
+        )
+
+    async def async_step_guided_connect(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask for the LAN address (the cloud only knows the public IP) and verify locally."""
+        assert self._cloud_choice is not None
+        choice = self._cloud_choice
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            await self.async_set_unique_id(choice.device_id)
+            self._abort_if_unique_id_configured()
+            data = {
+                CONF_HOST: user_input[CONF_HOST], CONF_DEVICE_ID: choice.device_id,
+                CONF_LOCAL_KEY: choice.local_key,
+                CONF_PROTOCOL_VERSION: user_input[CONF_PROTOCOL_VERSION],
+            }
+            device = NuWaveDevice(
+                data[CONF_HOST], data[CONF_DEVICE_ID], data[CONF_LOCAL_KEY],
+                data[CONF_PROTOCOL_VERSION],
+            )
+            try:
+                await device.async_status()
+            except NuWaveAuthError:
+                errors["base"] = "invalid_auth"
+            except NuWaveError:
+                errors["base"] = "cannot_connect"
+            finally:
+                await device.async_close()
+            if not errors:
+                return self.async_create_entry(title="NuWave OxyPure", data=data)
+        p = user_input or self._prefill
+        schema = vol.Schema({
+            vol.Required(CONF_HOST, default=p.get("host", "")): str,
+            vol.Required(CONF_PROTOCOL_VERSION, default=p.get("version") or p.get(CONF_PROTOCOL_VERSION)
+                         or DEFAULT_PROTOCOL_VERSION): vol.In(SUPPORTED_PROTOCOL_VERSIONS),
+        })
+        return self.async_show_form(step_id="guided_connect", data_schema=schema, errors=errors)
 
     # --- re-authentication (appended last on purpose; see docs/reauth.md) ---
 
