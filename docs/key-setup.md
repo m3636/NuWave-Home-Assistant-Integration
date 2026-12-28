@@ -25,7 +25,7 @@ developer project. So move the purifier to **Smart Life** (or **Tuya Smart**):
 3. Add it in Smart Life on a 2.4 GHz network if the app asks for one.
 
 You lose control from NuWave Connect unless you pair it back there, and every re-pair issues a **new** local key (Home
-Assistant will then ask you to re-authenticate).
+Assistant will then ask you to re-authenticate, and can fetch the new key itself).
 
 **UNVERIFIED:** we have not confirmed that the NuWave firmware accepts pairing through Smart Life, or that its data
 points stay the same afterwards. If pairing fails, pair it back in NuWave Connect and use manual entry.

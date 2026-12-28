@@ -1,4 +1,4 @@
-"""Select: shut-off timer."""
+"""Selects: shut-off timer and Turbo."""
 
 from __future__ import annotations
 

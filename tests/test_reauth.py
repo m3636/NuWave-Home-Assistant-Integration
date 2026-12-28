@@ -12,6 +12,9 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.nuwave.api import NuWaveAuthError, NuWaveDevice, NuWaveError
+from custom_components.nuwave.cloud import (
+    CloudAuthError, CloudDevice, CloudNoDevicesError, CloudPermissionError,
+)
 from custom_components.nuwave.const import (
     CONF_DEVICE_ID, CONF_LOCAL_KEY, CONF_PROTOCOL_VERSION, DOMAIN,
 )
@@ -114,6 +117,16 @@ def _entry() -> MockConfigEntry:
     )
 
 
+async def _choose(hass, result, step):
+    return await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": step})
+
+
+async def _submit_manual(hass, result, key, version="3.5", host="192.0.2.10"):
+    result = await _choose(hass, result, "update_manual")
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: host, CONF_LOCAL_KEY: key, CONF_PROTOCOL_VERSION: version})
+
+
 def _reauth_flows(hass):
     return [f for f in hass.config_entries.flow.async_progress() if f["context"]["source"] == SOURCE_REAUTH]
 
@@ -177,12 +190,12 @@ async def test_reauth_flow_success_updates_key_and_reloads(hass: HomeAssistant, 
     fake_device.good_key = NEW_KEY  # device re-paired: old key now rejected
 
     result = await entry.start_reauth_flow(hass)
-    assert result["type"] is FlowResultType.FORM
+    assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "reauth_confirm"
-    assert result["description_placeholders"] == {"name": "Mock Title", "device_id": "test0000000000device", "host": "192.0.2.10"}
+    assert result["menu_options"] == ["update_cloud", "update_manual"]
+    assert result["description_placeholders"]["device_id"] == "test0000000000device"
 
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_LOCAL_KEY: NEW_KEY, CONF_PROTOCOL_VERSION: "3.4"})
+    result = await _submit_manual(hass, result, NEW_KEY, "3.4")
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
@@ -198,8 +211,7 @@ async def test_reauth_wrong_key_shows_invalid_auth(hass: HomeAssistant, fake_dev
     entry.add_to_hass(hass)
     fake_device.good_key = NEW_KEY
     result = await entry.start_reauth_flow(hass)
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_LOCAL_KEY: "wrongkey00000test", CONF_PROTOCOL_VERSION: "3.5"})
+    result = await _submit_manual(hass, result, "wrongkey00000test")
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "invalid_auth"}
     assert entry.data[CONF_LOCAL_KEY] == OLD_KEY
@@ -210,8 +222,111 @@ async def test_reauth_unreachable_shows_cannot_connect(hass: HomeAssistant, fake
     entry.add_to_hass(hass)
     fake_device.raises = NuWaveError("Network Error: Device Unreachable")
     result = await entry.start_reauth_flow(hass)
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_LOCAL_KEY: NEW_KEY, CONF_PROTOCOL_VERSION: "3.5"})
+    result = await _submit_manual(hass, result, NEW_KEY)
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
     assert entry.data[CONF_LOCAL_KEY] == OLD_KEY
+
+
+CLOUD_INPUT = {"region": "us", "access_id": "test-access-id", "access_secret": "test-access-value"}
+
+
+def _cloud(devices=None, error=None):
+    async def _list(self):
+        if error is not None:
+            raise error
+        return devices
+
+    return patch("custom_components.nuwave.config_flow.TuyaCloudClient.async_list_devices", _list)
+
+
+def _cloud_device(device_id="test0000000000device", key=NEW_KEY):
+    return CloudDevice(device_id=device_id, name="Purifier", local_key=key,
+                       ip="203.0.113.5", product_name="test", product_id="test")
+
+
+async def _loaded_entry(hass, fake_device, good_key=OLD_KEY):
+    entry = _entry()
+    entry.add_to_hass(hass)
+    fake_device.good_key = good_key
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_reauth_fetches_new_key_from_cloud(hass: HomeAssistant, fake_device):
+    entry = await _loaded_entry(hass, fake_device)
+    fake_device.good_key = NEW_KEY
+    result = await _choose(hass, await entry.start_reauth_flow(hass), "update_cloud")
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "update_cloud"
+    with _cloud([_cloud_device("otherdevice0000test", "otherkey000000test"), _cloud_device()]):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], CLOUD_INPUT)
+    await hass.async_block_till_done()
+    assert result["reason"] == "reauth_successful"
+    assert entry.data[CONF_LOCAL_KEY] == NEW_KEY
+    assert entry.data[CONF_HOST] == "192.0.2.10"  # never the cloud's public address
+    assert "access_id" not in entry.data and "access_secret" not in entry.data
+
+
+@pytest.mark.parametrize(
+    ("devices", "error", "expected"),
+    [
+        ([_cloud_device("otherdevice0000test")], None, "cloud_device_not_found"),
+        (None, CloudNoDevicesError(), "cloud_device_not_found"),
+        (None, CloudAuthError(), "cloud_invalid_auth"),
+        (None, CloudPermissionError(), "cloud_permission"),
+        (None, OSError(), "cloud_cannot_connect"),
+    ],
+)
+async def test_cloud_update_errors(hass: HomeAssistant, fake_device, devices, error, expected):
+    entry = await _loaded_entry(hass, fake_device)
+    result = await _choose(hass, await entry.start_reconfigure_flow(hass), "update_cloud")
+    with _cloud(devices, error):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], CLOUD_INPUT)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": expected}
+    assert entry.data[CONF_LOCAL_KEY] == OLD_KEY
+
+
+async def test_cloud_key_is_kept_when_the_address_needs_fixing(hass: HomeAssistant, fake_device):
+    entry = await _loaded_entry(hass, fake_device)
+    fake_device.good_key = NEW_KEY
+    result = await _choose(hass, await entry.start_reauth_flow(hass), "update_cloud")
+    fake_device.raises = NuWaveError("Network Error: Device Unreachable")
+    with _cloud([_cloud_device()]):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], CLOUD_INPUT)
+    assert result["step_id"] == "update_manual"
+    assert result["errors"] == {"base": "cannot_connect"}
+    key_field = next(k for k in result["data_schema"].schema if k == CONF_LOCAL_KEY)
+    assert key_field.description == {"suggested_value": ""}  # fetched key not echoed
+
+    fake_device.raises = None
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: "192.0.2.20", CONF_PROTOCOL_VERSION: "3.5"})
+    await hass.async_block_till_done()
+    assert result["reason"] == "reauth_successful"
+    assert entry.data[CONF_LOCAL_KEY] == NEW_KEY
+    assert entry.data[CONF_HOST] == "192.0.2.20"
+
+
+async def test_reconfigure_changes_address_only(hass: HomeAssistant, fake_device):
+    entry = await _loaded_entry(hass, fake_device)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await _choose(hass, result, "update_manual")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: " 192.0.2.20 ", CONF_PROTOCOL_VERSION: "3.5"})
+    await hass.async_block_till_done()
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_HOST] == "192.0.2.20"
+    assert entry.data[CONF_LOCAL_KEY] == OLD_KEY
+    assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_failed_reconfigure_restores_the_running_entry(hass: HomeAssistant, fake_device):
+    entry = await _loaded_entry(hass, fake_device)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await _submit_manual(hass, result, "wrongkey00000test")
+    await hass.async_block_till_done()
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert entry.data[CONF_LOCAL_KEY] == OLD_KEY
+    assert entry.state is ConfigEntryState.LOADED

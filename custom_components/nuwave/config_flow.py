@@ -7,7 +7,9 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    SOURCE_REAUTH, ConfigEntry, ConfigEntryState, ConfigFlow, ConfigFlowResult,
+)
 from homeassistant.const import CONF_HOST
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -28,6 +30,38 @@ MANUAL = "__manual__"
 CLOUD_REGION = "region"
 CLOUD_ACCESS_ID = "access_id"
 CLOUD_SECRET_FIELD = "access_secret"
+UPDATE_MENU = ["update_cloud", "update_manual"]
+
+
+async def _async_connect_error(host: str, device_id: str, local_key: str, version: str) -> str | None:
+    """Try the connection once; return a form error key, or None on success."""
+    try:
+        device = NuWaveDevice(host, device_id, local_key, version)
+    except ValueError:  # e.g. characters pasted into the key that no key contains
+        return "invalid_auth"
+    try:
+        await device.async_status()
+    except NuWaveAuthError:
+        return "invalid_auth"
+    except NuWaveError:
+        return "cannot_connect"
+    finally:
+        await device.async_close()
+    return None
+
+
+def _cloud_schema(user_input: dict[str, Any] | None) -> vol.Schema:
+    """Region + Access ID/Secret of the user's own Tuya IoT project."""
+    region = (user_input or {}).get(CLOUD_REGION, "us")
+    return vol.Schema({
+        vol.Required(CLOUD_REGION, default=region): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=list(REGION_HOSTS), translation_key="cloud_region",
+                mode=selector.SelectSelectorMode.DROPDOWN)),
+        vol.Required(CLOUD_ACCESS_ID): str,
+        vol.Required(CLOUD_SECRET_FIELD): selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+    })
 
 
 class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -41,6 +75,8 @@ class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
         self._cloud_devices: dict[str, CloudDevice] = {}
         self._cloud_choice: CloudDevice | None = None
         self._discovered: DiscoveredDevice | None = None
+        # Key fetched from the cloud during reauth/reconfigure.
+        self._fetched_key: str | None = None
 
     async def async_step_dhcp(self, discovery_info: DhcpServiceInfo) -> ConfigFlowResult:
         """Handle a DHCP hit; the generic Tuya OUI means we must confirm over UDP."""
@@ -99,21 +135,15 @@ class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_manual(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = {k: v.strip() for k, v in user_input.items()}  # pasted values
             await self.async_set_unique_id(user_input[CONF_DEVICE_ID])
             self._abort_if_unique_id_configured()
-            device = NuWaveDevice(
+            if error := await _async_connect_error(
                 user_input[CONF_HOST], user_input[CONF_DEVICE_ID],
                 user_input[CONF_LOCAL_KEY], user_input[CONF_PROTOCOL_VERSION],
-            )
-            try:
-                await device.async_status()
-            except NuWaveAuthError:
-                errors["base"] = "invalid_auth"
-            except NuWaveError:
-                errors["base"] = "cannot_connect"
-            finally:
-                await device.async_close()
-            if not errors:
+            ):
+                errors["base"] = error
+            else:
                 return self.async_create_entry(title="NuWave OxyPure", data=user_input)
         p = user_input or self._prefill
         schema = vol.Schema({
@@ -127,39 +157,37 @@ class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
 
     # ---- Guided setup (Tuya IoT developer project) -------------------------------------
 
+    async def _async_fetch_cloud(self, user_input: dict[str, Any]) -> tuple[list[CloudDevice], str | None]:
+        """List the devices in the user's project; return ``(devices, error_key)``."""
+        client = TuyaCloudClient(
+            async_get_clientsession(self.hass), user_input[CLOUD_REGION],
+            user_input[CLOUD_ACCESS_ID].strip(), user_input[CLOUD_SECRET_FIELD].strip(),
+        )
+        try:
+            return await client.async_list_devices(), None
+        except CloudAuthError:
+            return [], "cloud_invalid_auth"
+        except CloudPermissionError:
+            return [], "cloud_permission"
+        except CloudNoDevicesError:
+            return [], "cloud_no_devices"
+        except Exception:  # noqa: BLE001 - network/unknown; message never includes secrets
+            return [], "cloud_cannot_connect"
+
     async def async_step_guided(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Collect region + Access ID/Secret of the user's own Tuya IoT project."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            client = TuyaCloudClient(
-                async_get_clientsession(self.hass), user_input[CLOUD_REGION],
-                user_input[CLOUD_ACCESS_ID], user_input[CLOUD_SECRET_FIELD],
-            )
-            try:
-                devices = await client.async_list_devices()
-            except CloudAuthError:
-                errors["base"] = "cloud_invalid_auth"
-            except CloudPermissionError:
-                errors["base"] = "cloud_permission"
-            except CloudNoDevicesError:
+            devices, error = await self._async_fetch_cloud(user_input)
+            if error == "cloud_no_devices":
                 # Typical for white-label (OEM) app accounts: fail soft to a menu.
                 return await self.async_step_cloud_no_devices()
-            except Exception:  # noqa: BLE001 - network/unknown; message never includes secrets
-                errors["base"] = "cloud_cannot_connect"
+            if error:
+                errors["base"] = error
             else:
                 self._cloud_devices = {d.device_id: d for d in devices}
                 return await self.async_step_pick_device()
-        region = (user_input or {}).get(CLOUD_REGION, "us")
-        schema = vol.Schema({
-            vol.Required(CLOUD_REGION, default=region): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=list(REGION_HOSTS), translation_key="cloud_region",
-                    mode=selector.SelectSelectorMode.DROPDOWN)),
-            vol.Required(CLOUD_ACCESS_ID): str,
-            vol.Required(CLOUD_SECRET_FIELD): selector.TextSelector(
-                selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
-        })
-        return self.async_show_form(step_id="guided", data_schema=schema, errors=errors)
+        return self.async_show_form(step_id="guided", data_schema=_cloud_schema(user_input), errors=errors)
 
     async def async_step_cloud_no_devices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Nothing linked to the project: offer retry or manual entry."""
@@ -203,19 +231,12 @@ class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_LOCAL_KEY: choice.local_key,
                 CONF_PROTOCOL_VERSION: user_input[CONF_PROTOCOL_VERSION],
             }
-            device = NuWaveDevice(
+            if error := await _async_connect_error(
                 data[CONF_HOST], data[CONF_DEVICE_ID], data[CONF_LOCAL_KEY],
                 data[CONF_PROTOCOL_VERSION],
-            )
-            try:
-                await device.async_status()
-            except NuWaveAuthError:
-                errors["base"] = "invalid_auth"
-            except NuWaveError:
-                errors["base"] = "cannot_connect"
-            finally:
-                await device.async_close()
-            if not errors:
+            ):
+                errors["base"] = error
+            else:
                 return self.async_create_entry(title="NuWave OxyPure", data=data)
         p = user_input or self._prefill
         schema = vol.Schema({
@@ -225,7 +246,16 @@ class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
         })
         return self.async_show_form(step_id="guided_connect", data_schema=schema, errors=errors)
 
-    # --- re-authentication (appended last on purpose; see docs/reauth.md) ---
+    # --- re-authentication and reconfigure (see docs/reauth.md) ---
+
+    def _existing_entry(self) -> ConfigEntry:
+        if self.source == SOURCE_REAUTH:
+            return self._get_reauth_entry()
+        return self._get_reconfigure_entry()
+
+    def _existing_placeholders(self) -> dict[str, str]:
+        data = self._existing_entry().data
+        return {"device_id": data[CONF_DEVICE_ID], "host": data[CONF_HOST]}
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         """Start reauth when the coordinator reports the stored key was rejected."""
@@ -234,44 +264,85 @@ class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask for a new local key / protocol version and validate it live."""
-        entry = self._get_reauth_entry()
+        """Choose how to provide the new local key."""
+        return self.async_show_menu(
+            step_id="reauth_confirm", menu_options=UPDATE_MENU,
+            description_placeholders=self._existing_placeholders(),
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the address, key or protocol version of a configured purifier."""
+        return self.async_show_menu(
+            step_id="reconfigure", menu_options=UPDATE_MENU,
+            description_placeholders=self._existing_placeholders(),
+        )
+
+    async def async_step_update_cloud(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Fetch the current local key from the user's Tuya IoT project."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            device = NuWaveDevice(
-                entry.data[CONF_HOST], entry.data[CONF_DEVICE_ID],
-                user_input[CONF_LOCAL_KEY], user_input[CONF_PROTOCOL_VERSION],
+            entry = self._existing_entry()
+            devices, error = await self._async_fetch_cloud(user_input)
+            match = next((d for d in devices if d.device_id == entry.data[CONF_DEVICE_ID]), None)
+            if error and error != "cloud_no_devices":
+                errors["base"] = error
+            elif match is None:
+                errors["base"] = "cloud_device_not_found"
+            else:
+                self._fetched_key = match.local_key
+                return await self._async_apply_update(
+                    entry.data[CONF_HOST], entry.data[CONF_PROTOCOL_VERSION])
+        return self.async_show_form(
+            step_id="update_cloud", data_schema=_cloud_schema(user_input), errors=errors)
+
+    async def async_step_update_manual(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Type the address / key / version. A blank key keeps the known one."""
+        if user_input is not None:
+            return await self._async_apply_update(
+                user_input[CONF_HOST].strip(), user_input[CONF_PROTOCOL_VERSION],
+                user_input.get(CONF_LOCAL_KEY, "").strip(),
             )
-            try:
-                await device.async_status()
-            except NuWaveAuthError:
-                errors["base"] = "invalid_auth"
-            except NuWaveError:
-                errors["base"] = "cannot_connect"
-            finally:
-                await device.async_close()
-            if not errors:
-                return self.async_update_reload_and_abort(
-                    entry,
-                    data_updates={
-                        CONF_LOCAL_KEY: user_input[CONF_LOCAL_KEY],
-                        CONF_PROTOCOL_VERSION: user_input[CONF_PROTOCOL_VERSION],
-                    },
-                    reason="reauth_successful",
-                )
-        version = (user_input or {}).get(CONF_PROTOCOL_VERSION) or entry.data.get(
-            CONF_PROTOCOL_VERSION, DEFAULT_PROTOCOL_VERSION
-        )
+        data = self._existing_entry().data
+        return self._update_manual_form(data[CONF_HOST], data[CONF_PROTOCOL_VERSION])
+
+    def _update_manual_form(
+        self, host: str, version: str, key: str = "", error: str | None = None
+    ) -> ConfigFlowResult:
         schema = vol.Schema({
-            vol.Required(CONF_LOCAL_KEY, default=(user_input or {}).get(CONF_LOCAL_KEY, "")): str,
+            vol.Required(CONF_HOST, default=host): str,
+            vol.Optional(CONF_LOCAL_KEY, description={"suggested_value": key}): str,
             vol.Required(CONF_PROTOCOL_VERSION, default=version): vol.In(SUPPORTED_PROTOCOL_VERSIONS),
         })
         return self.async_show_form(
-            step_id="reauth_confirm",
-            data_schema=schema,
-            errors=errors,
-            description_placeholders={
-                "device_id": entry.data[CONF_DEVICE_ID],
-                "host": entry.data[CONF_HOST],
-            },
+            step_id="update_manual", data_schema=schema,
+            errors={"base": error} if error else {},
+            description_placeholders=self._existing_placeholders(),
+        )
+
+    async def _async_apply_update(self, host: str, version: str, typed_key: str = "") -> ConfigFlowResult:
+        """Validate against the purifier, then store and reload."""
+        entry = self._existing_entry()
+        key = typed_key or self._fetched_key or entry.data[CONF_LOCAL_KEY]
+        # The purifier may serve only one local client, so release ours first.
+        was_running = entry.state in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_RETRY)
+        if was_running:
+            await self.hass.config_entries.async_unload(entry.entry_id)
+        error: str | None = "cannot_connect"
+        try:
+            error = await _async_connect_error(host, entry.data[CONF_DEVICE_ID], key, version)
+        finally:
+            if error and was_running:  # also if the flow is cancelled mid-check
+                await self.hass.config_entries.async_setup(entry.entry_id)
+        if error:
+            return self._update_manual_form(host, version, typed_key, error)
+        return self.async_update_reload_and_abort(
+            entry,
+            data_updates={CONF_HOST: host, CONF_LOCAL_KEY: key, CONF_PROTOCOL_VERSION: version},
+            reason="reauth_successful" if self.source == SOURCE_REAUTH else "reconfigure_successful",
         )

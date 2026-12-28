@@ -1,4 +1,4 @@
-"""Sensors: air quality, odor, filter life."""
+"""Sensors: air quality, odor level, timer remaining."""
 
 from __future__ import annotations
 

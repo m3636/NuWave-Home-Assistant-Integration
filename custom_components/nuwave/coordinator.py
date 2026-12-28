@@ -18,8 +18,9 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-# Push is the primary path; polling is only a safety net and initial state.
-FALLBACK_SCAN_INTERVAL = 120  # seconds
+# Pushed updates arrive immediately where the firmware sends them; that is not yet
+# confirmed on hardware, so keep polling often enough to be usable without them.
+FALLBACK_SCAN_INTERVAL = 30  # seconds
 # Entities stay available (with stale data) this long after the link drops.
 UNAVAILABLE_AFTER = 60  # seconds
 
