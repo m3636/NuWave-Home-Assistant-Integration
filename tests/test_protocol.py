@@ -108,6 +108,20 @@ async def test_interim_value_of_a_written_dp_is_not_published(purifier):
     await dev.async_close()
 
 
+async def test_an_ignored_write_does_not_stall_the_connection(purifier, monkeypatch):
+    """The unit sends no report for e.g. Ultimate Clean while it is off."""
+    monkeypatch.setattr(api, "WRITE_REPLY_TIMEOUT", 0.2, raising=False)
+    dev = _device()
+    await dev.async_status()
+    purifier.ignored = {"104"}
+    started = time.monotonic()
+    await dev.async_set({"104": True})
+    assert time.monotonic() - started < 2
+    assert await dev.async_status() == FULL
+    assert purifier.connections == 1
+    await dev.async_close()
+
+
 async def test_connection_survives_heartbeats(purifier):
     dev = _device()
     await dev.async_status()
@@ -255,4 +269,45 @@ async def test_stale_read_back_does_not_revert_a_command(hass: HomeAssistant, pu
     await asyncio.sleep(0.7)  # past the confirmation read
     await hass.async_block_till_done()
     assert _state(hass, "switch", "sleep") == "on"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_old_speed_restored_at_power_on_is_not_shown(hass: HomeAssistant, purifier):
+    entry = await _setup_entry(hass)
+    entity_id = er.async_get(hass).async_get_entity_id("fan", DOMAIN, f"{DEVICE_ID}_purifier")
+    seen: list[int | None] = []
+    hass.bus.async_listen(
+        "state_changed",
+        lambda e: e.data["entity_id"] == entity_id
+        and seen.append(e.data["new_state"].attributes.get("percentage")))
+    purifier.interim = {"1": True}  # taken as the reply to the write
+    purifier.flicker = {"4": "4"}  # the speed it had before, then the new one
+
+    await hass.services.async_call(
+        "fan", "set_percentage", {"entity_id": entity_id, "percentage": 16}, blocking=True)
+    await asyncio.sleep(0.5)
+    await hass.async_block_till_done()
+    assert seen and seen[-1] == 16
+    assert 66 not in seen
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_an_earlier_read_back_does_not_unsettle_a_later_write(
+    hass: HomeAssistant, purifier, monkeypatch
+):
+    monkeypatch.setattr(coordinator, "CONFIRM_DELAY", 0.3)
+    entry = await _setup_entry(hass)
+    coord = entry.runtime_data
+
+    async def slow_set(dps):
+        await asyncio.sleep(0.6)  # outlasts the first write's read-back timer
+        coord._handle_push({"4": "1"})  # the value from before this write
+
+    await coord.async_set_dps({"1": True})
+    seen: list[str] = []
+    coord.async_add_listener(lambda: seen.append(coord.data["4"]))
+    monkeypatch.setattr(coord.device, "async_set", slow_set)
+    before = coord.data["4"]
+    await coord.async_set_dps({"4": "3"})
+    assert before != "1" and "1" not in seen
     assert await hass.config_entries.async_unload(entry.entry_id)

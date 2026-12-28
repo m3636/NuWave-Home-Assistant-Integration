@@ -18,7 +18,7 @@ from homeassistant.util.percentage import (
 # Confirmed on a real OxyPure 47010 (Tuya LAN v3.5) by toggle-and-diff, except
 # where marked unverified. NuWave uses custom ids (101+), not Tuya standard ids.
 DP_POWER = "1"             # bool (device cycles power itself while Eco is on)
-DP_AIR_QUALITY = "2"       # numeric, live, ~1..33; 0 while off
+DP_AIR_QUALITY = "2"       # numeric, live, 1..87 seen; 0 while off
 DP_MODE = "3"              # enum "Manual" | "Auto"
 DP_FAN_SPEED = "4"         # enum "1" (Low) .. "6" (High); reads "cancel" when off
 DP_TIMER = "19"            # enum, see TIMER_OPTIONS

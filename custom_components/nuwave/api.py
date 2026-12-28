@@ -35,6 +35,9 @@ HEARTBEAT_INTERVAL = 10  # seconds between keep-alives (Tuya devices drop idle c
 BACKOFF_MIN = 1.0  # seconds
 BACKOFF_MAX = 60.0  # seconds
 COMMAND_TIMEOUT = 30.0  # seconds an async caller waits for the worker thread
+# The unit replies to a write in about 200 ms, but sends no report at all for one
+# it ignores; do not hold up everything else for the full connect timeout.
+WRITE_REPLY_TIMEOUT = 1.5  # seconds
 JOIN_TIMEOUT = 10.0  # seconds async_close waits for the worker thread
 # A 3.4/3.5 session negotiation also fails with the "bad key" code when the device
 # is merely busy (e.g. another local client), so confirm before giving up.
@@ -350,7 +353,7 @@ class NuWaveDevice:
                 if wait > 0:
                     raise NuWaveError(f"Device unreachable, retrying in {wait:.0f} s")
                 dps = self._connect()
-            self._set_socket_timeout(CONNECT_TIMEOUT)
+            self._set_socket_timeout(CONNECT_TIMEOUT if cmd.kind == "status" else WRITE_REPLY_TIMEOUT)
             if cmd.kind == "status":
                 if dps is None:
                     dps = self._status_blocking()
