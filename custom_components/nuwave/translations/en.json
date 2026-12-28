@@ -6,10 +6,15 @@
         "title": "Device details",
         "description": "The local key is required. See the README for how to obtain it.",
         "data": {"host": "IP address", "device_id": "Device ID", "local_key": "Local key", "protocol_version": "Protocol version"}
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate NuWave OxyPure",
+        "description": "The purifier ({device_id} at {host}) rejected the stored local key. This usually happens after it was re-paired in the app. Enter the new local key and check the protocol version. A guided key fetch from the Tuya cloud may be offered here in a future version.",
+        "data": {"local_key": "Local key", "protocol_version": "Protocol version"}
       }
     },
     "error": {"cannot_connect": "Could not reach the purifier on the local network.", "invalid_auth": "The local key or protocol version was rejected."},
-    "abort": {"already_configured": "This purifier is already configured."}
+    "abort": {"already_configured": "This purifier is already configured.", "reauth_successful": "The new local key was accepted and the integration was reloaded."}
   },
   "entity": {
     "sensor": {

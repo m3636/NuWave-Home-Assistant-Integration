@@ -18,6 +18,9 @@ from .const import CONNECT_TIMEOUT
 _LOGGER = logging.getLogger(__name__)
 
 
+_AUTH_ERR_CODES = frozenset({"914", "904"})
+
+
 class NuWaveError(Exception):
     """Communication with the purifier failed."""
 
@@ -95,8 +98,13 @@ class NuWaveDevice:
         if "Error" in result:
             err = str(result.get("Error"))
             code = str(result.get("Err", ""))
-            # 914 = bad key / decrypt failure in tinytuya error codes.
-            if code == "914" or "key" in err.lower():
+            # Verified against tinytuya 1.20.0 source (not a real device):
+            # 914 ERR_KEY_OR_VER: key missing/wrong length, or 3.4/3.5 session-key
+            #     negotiation failed (wrong key or wrong protocol version).
+            # 904 ERR_PAYLOAD: reply could not be decoded/decrypted, which is how
+            #     a wrong key or version shows up on 3.3.
+            # 901/902/905 (connect/timeout/offline) are plain network failures.
+            if code in _AUTH_ERR_CODES:
                 raise NuWaveAuthError(err)
             raise NuWaveError(err)
         return result
