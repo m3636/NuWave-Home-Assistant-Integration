@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
@@ -77,3 +78,54 @@ class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
                          or DEFAULT_PROTOCOL_VERSION): vol.In(SUPPORTED_PROTOCOL_VERSIONS),
         })
         return self.async_show_form(step_id="manual", data_schema=schema, errors=errors)
+
+    # --- re-authentication (appended last on purpose; see docs/reauth.md) ---
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Start reauth when the coordinator reports the stored key was rejected."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for a new local key / protocol version and validate it live."""
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            device = NuWaveDevice(
+                entry.data[CONF_HOST], entry.data[CONF_DEVICE_ID],
+                user_input[CONF_LOCAL_KEY], user_input[CONF_PROTOCOL_VERSION],
+            )
+            try:
+                await device.async_status()
+            except NuWaveAuthError:
+                errors["base"] = "invalid_auth"
+            except NuWaveError:
+                errors["base"] = "cannot_connect"
+            finally:
+                await device.async_close()
+            if not errors:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data_updates={
+                        CONF_LOCAL_KEY: user_input[CONF_LOCAL_KEY],
+                        CONF_PROTOCOL_VERSION: user_input[CONF_PROTOCOL_VERSION],
+                    },
+                    reason="reauth_successful",
+                )
+        version = (user_input or {}).get(CONF_PROTOCOL_VERSION) or entry.data.get(
+            CONF_PROTOCOL_VERSION, DEFAULT_PROTOCOL_VERSION
+        )
+        schema = vol.Schema({
+            vol.Required(CONF_LOCAL_KEY, default=(user_input or {}).get(CONF_LOCAL_KEY, "")): str,
+            vol.Required(CONF_PROTOCOL_VERSION, default=version): vol.In(SUPPORTED_PROTOCOL_VERSIONS),
+        })
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={
+                "device_id": entry.data[CONF_DEVICE_ID],
+                "host": entry.data[CONF_HOST],
+            },
+        )
