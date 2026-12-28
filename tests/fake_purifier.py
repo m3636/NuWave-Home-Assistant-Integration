@@ -42,6 +42,7 @@ class FakePurifier:
         self.query_lag = 0.0  # seconds
         self._stale: tuple[float, dict] = (0.0, {})
         self.side_effects: dict = {}  # extra DPs the unit changes on the next write
+        self.interim: dict = {}  # reported once before the next write takes effect
         self._client: socket.socket | None = None
         self._workers: list[threading.Thread] = []
         self._key = self.local_key
@@ -167,6 +168,9 @@ class FakePurifier:
                     self.side_effects = {}
                     self.dps.update(changes)
                     self._send(msg.cmd, b"")  # bare acknowledgement ...
+                    if self.interim:  # e.g. speed 1 on the way to the asked speed
+                        self._push(self.interim)
+                        self.interim = {}
                     self._push(changes)  # ... then the state report
                 elif msg.cmd == CT.HEART_BEAT:
                     self.heartbeats += 1

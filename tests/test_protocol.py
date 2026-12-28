@@ -94,6 +94,20 @@ async def test_the_reply_to_a_write_is_not_thrown_away(purifier):
     await dev.async_close()
 
 
+async def test_interim_value_of_a_written_dp_is_not_published(purifier):
+    """Seen on the unit: writing speed 3 is first answered with speed 1."""
+    dev = _device()
+    await dev.async_status()
+    pushed: list[dict] = []
+    dev.async_add_listener(pushed.append)
+    purifier.interim = {"4": "1", "20": 5}
+    await dev.async_set({"4": "5"})
+    assert await _until(lambda: {"4": "5"} in pushed)
+    assert any(u.get("20") == 5 for u in pushed)  # other DPs in that reply still count
+    assert not any(u.get("4") == "1" for u in pushed)
+    await dev.async_close()
+
+
 async def test_connection_survives_heartbeats(purifier):
     dev = _device()
     await dev.async_status()
