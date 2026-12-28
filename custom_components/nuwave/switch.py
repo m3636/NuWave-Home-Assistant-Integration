@@ -1,4 +1,4 @@
-"""Switches: Turbo, Sleep, Eco, Quiet Alarm."""
+"""Switches: Ultimate Clean, Sleep, Eco."""
 
 from __future__ import annotations
 

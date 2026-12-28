@@ -94,6 +94,16 @@ class NuWaveDevice:
         self._backoff = 0.0
         self._next_connect = 0.0
         self._last_heartbeat = 0.0
+        # Counters for diagnostics; written by the worker thread only.
+        self._stats = {
+            "connects": 0,
+            "pushed_updates": 0,
+            "status_replies": 0,
+            "writes": 0,
+            "connection_errors": 0,
+        }
+        self._last_push: float | None = None
+        self._last_error: str | None = None
 
     @staticmethod
     def _check(result: Any) -> dict[str, Any]:
@@ -139,6 +149,18 @@ class NuWaveDevice:
     def down_since(self) -> float | None:
         """``time.monotonic()`` at which the connection went down, or None."""
         return self._down_since
+
+    def diagnostics(self) -> dict[str, Any]:
+        """Connection state and counters. ``last_error`` is not yet redacted."""
+        now = time.monotonic()
+        return {
+            "connected": self._connected,
+            "auth_failed": self._auth_failed is not None,
+            "seconds_since_last_push": None if self._last_push is None else round(now - self._last_push),
+            "seconds_down": None if self._down_since is None else round(now - self._down_since),
+            "last_error": self._last_error,
+            **self._stats,
+        }
 
     def async_add_listener(self, update_cb: Callable[[dict[str, Any]], None]) -> Callable[[], None]:
         """Register ``update_cb({dp_id: value})`` for pushed updates (runs in the event loop)."""
@@ -301,7 +323,9 @@ class NuWaveDevice:
         self._down_since = None
         self._backoff = 0.0
         self._last_heartbeat = time.monotonic()
-        _LOGGER.debug("NuWave connected")
+        self._stats["connects"] += 1
+        self._stats["status_replies"] += 1
+        _LOGGER.debug("NuWave connected; status reply: %s", dps)
         self._post(self._dispatch_state, True, False)
         self._post(self._dispatch_update, dps)
         return dps
@@ -320,9 +344,15 @@ class NuWaveDevice:
                 dps = self._connect()
             self._set_socket_timeout(CONNECT_TIMEOUT)
             if cmd.kind == "status":
-                result = dps if dps is not None else self._status_blocking()
+                if dps is None:
+                    dps = self._status_blocking()
+                    self._stats["status_replies"] += 1
+                    _LOGGER.debug("Status reply (requested by Home Assistant): %s", dps)
+                result = dps
             else:
                 self._set_blocking(cmd.dps or {})
+                self._stats["writes"] += 1
+                _LOGGER.debug("Wrote: %s", cmd.dps)
                 result = None
         except NuWaveAuthError as err:
             if self._auth_failed is None:  # not confirmed by _connect yet
@@ -352,7 +382,11 @@ class NuWaveDevice:
             self._on_failure(NuWaveError(str(err)))
             return
         if isinstance(dps, dict) and dps:
-            self._post(self._dispatch_update, {str(k): v for k, v in dps.items()})
+            update = {str(k): v for k, v in dps.items()}
+            self._stats["pushed_updates"] += 1
+            self._last_push = time.monotonic()
+            _LOGGER.debug("Pushed update from purifier: %s", update)
+            self._post(self._dispatch_update, update)
 
     def _drop_connection(self) -> None:
         try:
@@ -366,12 +400,15 @@ class NuWaveDevice:
 
     def _on_failure(self, err: Exception) -> None:
         self._drop_connection()
+        self._stats["connection_errors"] += 1
+        self._last_error = str(err)
         self._backoff = min(BACKOFF_MAX, self._backoff * 2) if self._backoff else BACKOFF_MIN
         self._next_connect = time.monotonic() + self._backoff
         _LOGGER.debug("NuWave connection error (%s); retrying in %.0f s", err, self._backoff)
 
     def _on_auth_failure(self, err: NuWaveAuthError) -> None:
         self._auth_failed = err
+        self._last_error = str(err)
         was_connected = self._connected
         self._drop_connection()
         if not was_connected:

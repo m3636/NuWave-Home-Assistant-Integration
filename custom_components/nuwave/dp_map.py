@@ -1,9 +1,8 @@
 """Single source of truth for the OxyPure 47010 Tuya data point (DP) map.
 
-Only the fan speed DP was confirmed against real hardware at the time of
-writing. Every other entry is a DRAFT based on the NuWave Connect app's UI and
-Tuya's standard air purifier schema and is flagged ``verified=False``.
-Correct them here; nothing else in the integration hard-codes a DP id.
+Ids and enum values were read from a real OxyPure 47010, except entries flagged
+``verified=False``. Correct them here; nothing else in the integration hard-codes
+a DP id.
 """
 
 from __future__ import annotations

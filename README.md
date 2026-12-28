@@ -14,15 +14,34 @@ Local-push custom integration for the **NuWave OxyPure 47010** (a Tuya-based Wi-
 ## Status: alpha
 The DP map ([`dp_map.py`](custom_components/nuwave/dp_map.py), the only place ids live) was confirmed by toggle-and-diff on one device; DP110 (replace filter) is unverified.
 
+## Install
+1. In HACS, open the menu > *Custom repositories*, add `https://github.com/m3636/NuWave-Home-Assistant-Integration` with type *Integration*, and download **NuWave Air Purifier**. Without HACS, copy `custom_components/nuwave` into your `config/custom_components/`.
+2. Restart Home Assistant. Do the same after every update.
+
+Needs Home Assistant 2025.2 or newer.
+
 ## Setup
 Add via *Settings → Devices & services → Add integration → NuWave Air Purifier*, or accept the card under **Discovered**. You need the purifier's **local key**:
 
 - **Guided setup** fetches it from your own free Tuya IoT developer project. It needs the purifier paired in Smart Life or Tuya Smart instead of NuWave Connect ([steps and caveats](docs/key-setup.md)).
 - **Manual entry** if you already have the key.
 
-Home Assistant asks for the new key if it changes ([re-authentication](docs/reauth.md)). Never post your device ID or local key publicly.
+Home Assistant asks for the new key if it changes, and *Reconfigure* on the integration changes the IP address, key or protocol version without removing it. Both can fetch the key from your Tuya IoT project ([details](docs/reauth.md)). Never post your device ID or local key publicly.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| *Could not reach the purifier* | It is powered and on the same network, TCP 6668 is not blocked, and no other local Tuya client holds the connection. |
+| *Key or protocol version was rejected* | The key changes on every re-pair. Protocol is 3.5 for the OxyPure 47010. |
+| Entities unavailable after the router restarted | The IP may have changed: use *Reconfigure*, or give the purifier a DHCP reservation. |
+| Changes made on the unit show up late | Enable debug logging and look for `Pushed update from purifier` ([how](docs/troubleshooting.md)). |
+
+[Debug logging and diagnostics](docs/troubleshooting.md) explains what to collect for a bug report.
 
 ## More
+- [Troubleshooting, debug logging and diagnostics](docs/troubleshooting.md)
+- [Hardware test checklist](docs/hardware-testing.md)
 - [Discovery](docs/discovery.md)
 - [Push updates and the one-local-client limit](docs/push-updates.md)
 

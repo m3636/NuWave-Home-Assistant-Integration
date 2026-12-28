@@ -1,4 +1,4 @@
-"""Fan entity: power, speed and Auto / Ultimate Clean presets."""
+"""Fan entity: power, speed and the Auto preset."""
 
 from __future__ import annotations
 

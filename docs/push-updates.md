@@ -14,7 +14,8 @@ This matters for Eco mode (the purifier toggles its own power) and for changes m
   last state and become `unavailable` only after the connection has been down for 60 s.
 - A rejected local key / protocol version is confirmed with three connection attempts (a busy device can return
   the same error), then retries stop and Home Assistant starts reauthentication. Changing the key creates a fresh connection.
-- A slow fallback poll (120 s) remains as a safety net and supplies the initial state.
+- A fallback poll (30 s after the last update) remains, because pushing is not confirmed on hardware. It is also
+  how a purifier that silently lost power is noticed.
 - Unloading the entry stops the thread and closes the socket (the join is time limited).
 
 ## Limitation: one local client
@@ -27,6 +28,7 @@ unaffected.
 
 ## Status
 
-UNVERIFIED on real hardware. The behaviour is implemented from the tinytuya 1.20.0 source and tested only with
-a scripted fake device. Whether the purifier actually pushes DP changes on a persistent 3.5 connection, the
+UNVERIFIED on real hardware. The behaviour is implemented from the tinytuya 1.20.0 source and tested against
+a scripted fake device and a simulated 3.5 purifier (`tests/fake_purifier.py`, real tinytuya on the client
+side). The simulator is built from tinytuya's own framing code, so it says nothing about the firmware. Whether the purifier actually pushes DP changes on a persistent 3.5 connection, the
 right heartbeat cadence, and how it reacts to a second client still need to be confirmed on the device.

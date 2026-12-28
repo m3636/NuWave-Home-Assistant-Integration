@@ -68,8 +68,34 @@
       },
       "reauth_confirm": {
         "title": "Re-authenticate NuWave OxyPure",
-        "description": "The purifier ({device_id} at {host}) rejected the stored local key. This usually happens after it was re-paired in an app. Enter the new local key and check the protocol version.",
+        "description": "The purifier ({device_id} at {host}) rejected the stored local key. This usually happens after it was re-paired in an app.",
+        "menu_options": {
+          "update_cloud": "Fetch the key from my Tuya IoT account",
+          "update_manual": "Enter the details myself"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure NuWave OxyPure",
+        "description": "Change how Home Assistant reaches the purifier ({device_id} at {host}).",
+        "menu_options": {
+          "update_cloud": "Fetch the key from my Tuya IoT account",
+          "update_manual": "Enter the details myself"
+        }
+      },
+      "update_cloud": {
+        "title": "Tuya IoT project",
+        "description": "Enter the Access ID and Access Secret of your Tuya IoT project to fetch the purifier's current local key. They are used once and not stored.",
         "data": {
+          "region": "Data center",
+          "access_id": "Access ID / Client ID",
+          "access_secret": "Access Secret / Client Secret"
+        }
+      },
+      "update_manual": {
+        "title": "Connection details",
+        "description": "Leave the local key blank to keep the current one, or the one just fetched from the cloud.",
+        "data": {
+          "host": "IP address",
           "local_key": "Local key",
           "protocol_version": "Protocol version"
         }
@@ -80,12 +106,14 @@
       "invalid_auth": "The local key or protocol version was rejected.",
       "cloud_invalid_auth": "The Access ID or Secret was rejected, or the data center is wrong.",
       "cloud_permission": "The project is not authorised for the required APIs. Subscribe it to IoT Core and Authorization Token Management.",
-      "cloud_cannot_connect": "Could not reach the Tuya cloud."
+      "cloud_cannot_connect": "Could not reach the Tuya cloud.",
+      "cloud_device_not_found": "Your Tuya IoT project has no device with this purifier's ID. Check the linked app account and data center. If re-pairing gave the purifier a new ID, remove the integration and add it again."
     },
     "abort": {
       "already_configured": "This purifier is already configured.",
-      "reauth_successful": "The new local key was accepted and the integration was reloaded.",
-      "not_nuwave_device": "The discovered device is not a NuWave purifier."
+      "reauth_successful": "The new details were accepted and the integration was reloaded.",
+      "not_nuwave_device": "The discovered device is not a NuWave purifier.",
+      "reconfigure_successful": "The new details were accepted and the integration was reloaded."
     }
   },
   "selector": {
