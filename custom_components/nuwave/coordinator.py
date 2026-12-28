@@ -23,6 +23,9 @@ _LOGGER = logging.getLogger(__name__)
 FALLBACK_SCAN_INTERVAL = 30  # seconds
 # Entities stay available (with stale data) this long after the link drops.
 UNAVAILABLE_AFTER = 60  # seconds
+# Delay before reading back after a write. Asked at once, the purifier can still
+# answer with the old value.
+CONFIRM_DELAY = 2  # seconds
 
 
 class NuWaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -39,6 +42,7 @@ class NuWaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.device = device
         self._unsubs: list[CALLBACK_TYPE] = []
         self._down_timer: CALLBACK_TYPE | None = None
+        self._confirm_timer: CALLBACK_TYPE | None = None
 
     @callback
     def async_start_push(self) -> None:
@@ -54,6 +58,7 @@ class NuWaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             unsub()
         self._unsubs.clear()
         self._cancel_down_timer()
+        self._cancel_confirm_timer()
 
     @callback
     def _handle_push(self, dps: dict[str, Any]) -> None:
@@ -75,6 +80,16 @@ class NuWaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._down_timer is not None:
             self._down_timer()
             self._down_timer = None
+
+    @callback
+    def _cancel_confirm_timer(self) -> None:
+        if self._confirm_timer is not None:
+            self._confirm_timer()
+            self._confirm_timer = None
+
+    async def _async_confirm(self, _now: Any) -> None:
+        self._confirm_timer = None
+        await self.async_refresh()
 
     @callback
     def _mark_unavailable(self, _now: Any) -> None:
@@ -101,10 +116,12 @@ class NuWaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(str(err)) from err
 
     async def async_set_dps(self, dps: dict[str, Any]) -> None:
-        """Write DPs, then optimistically merge them into the snapshot."""
+        """Write DPs, merge them optimistically, then confirm with a later read."""
         try:
             await self.device.async_set(dps)
         except NuWaveError as err:
             raise UpdateFailed(str(err)) from err
         self.async_set_updated_data({**(self.data or {}), **dps})
-        await self.async_request_refresh()
+        # Catches a command the purifier ignored. Pushes do not cancel this timer.
+        self._cancel_confirm_timer()
+        self._confirm_timer = async_call_later(self.hass, CONFIRM_DELAY, self._async_confirm)

@@ -16,9 +16,10 @@ Messages that tell you where a value came from:
 | Log message | Meaning |
 | --- | --- |
 | `Pushed update from purifier: {...}` | The purifier sent this on its own (or as the report after a write). |
-| `Status reply (requested by Home Assistant): {...}` | Answer to the fallback poll or the refresh after a write. |
+| `Status reply (requested by Home Assistant): {...}` | Answer to the fallback poll or the read-back 2 s after a write. |
 | `NuWave connected; status reply: {...}` | Full status read after (re)connecting. |
 | `Wrote: {...}` | Home Assistant sent a command. |
+| `Reply to write: {...}` | What the purifier reported straight after that command. |
 | `NuWave connection error (...); retrying in N s` | The link dropped; backoff doubles up to 60 s. |
 
 Keys are data point ids, listed in [`dp_map.py`](../custom_components/nuwave/dp_map.py).

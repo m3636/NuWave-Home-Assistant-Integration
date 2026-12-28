@@ -131,10 +131,17 @@ class NuWaveDevice:
             raise NuWaveError("Malformed status response")
         return {str(k): v for k, v in dps.items()}
 
-    def _set_blocking(self, dps: dict[str, Any]) -> None:
+    def _set_blocking(self, dps: dict[str, Any]) -> dict[str, Any]:
+        """Write DPs; return any DPs the purifier reported in reply.
+
+        tinytuya takes the next report from the purifier as the write's reply, so
+        it must be passed on or that change is lost.
+        """
         result = self._dev.set_multiple_values(dps, nowait=False)
-        if result is not None:  # None: acknowledged with no payload
-            self._check(result)
+        if result is None:  # acknowledged with no payload
+            return {}
+        reply = self._check(result).get("dps")
+        return {str(k): v for k, v in reply.items()} if isinstance(reply, dict) else {}
 
     # ------------------------------------------------------------------ public
 
@@ -351,9 +358,12 @@ class NuWaveDevice:
                     _LOGGER.debug("Status reply (requested by Home Assistant): %s", dps)
                 result = dps
             else:
-                self._set_blocking(cmd.dps or {})
+                reply = self._set_blocking(cmd.dps or {})
                 self._stats["writes"] += 1
                 _LOGGER.debug("Wrote: %s", cmd.dps)
+                if reply:
+                    _LOGGER.debug("Reply to write: %s", reply)
+                    self._post(self._dispatch_update, reply)
                 result = None
         except NuWaveAuthError as err:
             if self._auth_failed is None:  # not confirmed by _connect yet

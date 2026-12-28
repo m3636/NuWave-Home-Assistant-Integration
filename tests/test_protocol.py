@@ -16,7 +16,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.nuwave import api
+from custom_components.nuwave import api, coordinator
 from custom_components.nuwave.api import NuWaveAuthError, NuWaveDevice, NuWaveError
 from custom_components.nuwave.config_flow import _async_connect_error
 from custom_components.nuwave.const import (
@@ -79,6 +79,18 @@ async def test_status_write_and_push(purifier, caplog):
     assert "Wrote: {'1': False}" in caplog.text
     ours = [r for r in caplog.records if r.name.startswith("custom_components.nuwave")]
     assert not any(KEY in r.getMessage() or DEVICE_ID in r.getMessage() for r in ours)
+    await dev.async_close()
+
+
+async def test_the_reply_to_a_write_is_not_thrown_away(purifier):
+    """tinytuya consumes the unit's next report as the write's reply."""
+    purifier.side_effects = {"4": "6"}  # e.g. Turbo also raising the fan
+    dev = _device()
+    pushed: list[dict] = []
+    await dev.async_status()
+    dev.async_add_listener(pushed.append)
+    await dev.async_set({"103": "1"})
+    assert await _until(lambda: any(u.get("4") == "6" for u in pushed), timeout=1)
     await dev.async_close()
 
 
@@ -213,4 +225,20 @@ async def test_diagnostics_when_setup_failed(hass: HomeAssistant, purifier):
     assert "connection" not in report and report["setup_error"]
     for secret in (KEY, DEVICE_ID, "127.0.0.1"):
         assert secret not in str(report)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_stale_read_back_does_not_revert_a_command(hass: HomeAssistant, purifier, monkeypatch):
+    monkeypatch.setattr(coordinator, "CONFIRM_DELAY", 0.4, raising=False)
+    purifier.query_lag = 0.2
+    purifier.dps["106"] = False
+    entry = await _setup_entry(hass)
+    entity_id = er.async_get(hass).async_get_entity_id("switch", DOMAIN, f"{DEVICE_ID}_sleep")
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": entity_id}, blocking=True)
+    await hass.async_block_till_done()
+    assert _state(hass, "switch", "sleep") == "on"
+    await asyncio.sleep(0.7)  # past the confirmation read
+    await hass.async_block_till_done()
+    assert _state(hass, "switch", "sleep") == "on"
     assert await hass.config_entries.async_unload(entry.entry_id)

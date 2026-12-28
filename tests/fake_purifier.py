@@ -38,6 +38,10 @@ class FakePurifier:
         self.connections = 0
         self.refuse = False  # accept and immediately close (busy / other client)
         self.mute = False  # read but never answer (power cut: no FIN from the peer)
+        # Like the real unit, queries just after a write can answer with old values.
+        self.query_lag = 0.0  # seconds
+        self._stale: tuple[float, dict] = (0.0, {})
+        self.side_effects: dict = {}  # extra DPs the unit changes on the next write
         self._client: socket.socket | None = None
         self._workers: list[threading.Thread] = []
         self._key = self.local_key
@@ -151,11 +155,16 @@ class FakePurifier:
                         mixed, use_base64=False, pad=False, iv=local_nonce[:12]
                     )[12:28]
                 elif msg.cmd == CT.DP_QUERY_NEW:
-                    self._send(msg.cmd, json.dumps({"dps": self.dps}).encode())
+                    until, before = self._stale
+                    dps = before if time.monotonic() < until else self.dps
+                    self._send(msg.cmd, json.dumps({"dps": dps}).encode())
                 elif msg.cmd == CT.CONTROL_NEW:
                     body = json.loads(payload.removeprefix(VERSION_HEADER))
                     changes = body["data"]["dps"]
                     self.writes.append(changes)
+                    self._stale = (time.monotonic() + self.query_lag, dict(self.dps))
+                    changes = {**changes, **self.side_effects}
+                    self.side_effects = {}
                     self.dps.update(changes)
                     self._send(msg.cmd, b"")  # bare acknowledgement ...
                     self._push(changes)  # ... then the state report
