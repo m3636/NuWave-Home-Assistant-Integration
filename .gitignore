@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+# never commit device secrets
+*.local_key
+snapshot.json
+devices.json
