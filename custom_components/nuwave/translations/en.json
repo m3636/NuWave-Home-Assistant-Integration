@@ -3,58 +3,144 @@
     "step": {
       "user": {
         "title": "NuWave OxyPure",
-        "description": "The local key is needed to control the purifier on your network. Guided setup can fetch it for you from your own Tuya IoT developer project. Note: the NuWave Connect app is a white-label app, and accounts from white-label apps often cannot be linked to a developer project. If guided setup finds no devices, use manual entry.",
-        "menu_options": {"guided": "Guided setup (Tuya IoT account)", "local": "Manual entry"}
+        "description": "The local key is needed to control the purifier on your network. Guided setup fetches it from your own free Tuya IoT developer project, after you pair the purifier in the Smart Life app. See docs/key-setup.md in the repository.",
+        "menu_options": {
+          "guided": "Guided setup (Tuya IoT account)",
+          "local": "Manual entry"
+        }
       },
-      "local": {"title": "NuWave OxyPure", "description": "Devices found on your network. Pick one or enter details manually.", "data": {"device": "Device"}},
+      "local": {
+        "title": "NuWave OxyPure",
+        "description": "Devices found on your network. Pick one or enter details manually.",
+        "data": {
+          "device": "Device"
+        }
+      },
       "guided": {
         "title": "Tuya IoT project",
-        "description": "Create a free cloud project at iot.tuya.com (choose the data center for your region), subscribe it to the IoT Core and Authorization Token Management APIs, then link your app account under Devices > Link App Account by scanning the QR code. Copy the project's Access ID and Access Secret here. They are used once and not stored. See docs/key-setup.md in the repository for details. Limitation: accounts of white-label apps (such as NuWave Connect) may not be linkable; if no devices appear, use manual entry.",
-        "data": {"region": "Data center", "access_id": "Access ID / Client ID", "access_secret": "Access Secret / Client Secret"}
+        "description": "First pair the purifier in the Smart Life (or Tuya Smart) app; it will stop working in the NuWave Connect app. Then create a free cloud project at iot.tuya.com in your region's data center, subscribe it to the IoT Core and Authorization Token Management APIs, and link your Smart Life account under Devices > Link App Account by scanning the QR code. Enter the project's Access ID and Access Secret. They are used once and not stored. Full steps: docs/key-setup.md.",
+        "data": {
+          "region": "Data center",
+          "access_id": "Access ID / Client ID",
+          "access_secret": "Access Secret / Client Secret"
+        }
       },
       "cloud_no_devices": {
         "title": "No devices found",
-        "description": "The project connected, but no devices are linked to it. This is expected when the purifier is paired in a white-label app such as NuWave Connect, whose accounts usually cannot be linked to a developer project. You can retry (check the data center and that the app account is linked), re-pair the purifier in the Smart Life app, or enter the details manually.",
-        "menu_options": {"guided": "Try guided setup again", "local": "Manual entry"}
+        "description": "The project connected, but no devices are linked to it. Check that the purifier is paired in Smart Life or Tuya Smart (devices paired only in NuWave Connect do not appear), that this app account is linked to the project, and that the data center matches. Then retry, or enter the details manually.",
+        "menu_options": {
+          "guided": "Try guided setup again",
+          "local": "Manual entry"
+        }
       },
-      "pick_device": {"title": "Choose the purifier", "description": "Devices found in your Tuya IoT project.", "data": {"device": "Device"}},
+      "pick_device": {
+        "title": "Choose the purifier",
+        "description": "Devices found in your Tuya IoT project.",
+        "data": {
+          "device": "Device"
+        }
+      },
       "guided_connect": {
         "title": "Local connection",
         "description": "The local key was fetched. Enter the purifier's IP address on your local network (the cloud only knows your public address) and confirm the protocol version.",
-        "data": {"host": "IP address", "protocol_version": "Protocol version"}
+        "data": {
+          "host": "IP address",
+          "protocol_version": "Protocol version"
+        }
+      },
+      "discovery_confirm": {
+        "title": "NuWave OxyPure found",
+        "description": "A NuWave purifier was found at {host} (device ID {device_id}, protocol {version}). Choose how to provide its local key.",
+        "menu_options": {
+          "guided": "Guided setup (Tuya IoT account)",
+          "manual": "Enter the local key"
+        }
       },
       "manual": {
         "title": "Device details",
         "description": "The local key is required. See the README for how to obtain it.",
-        "data": {"host": "IP address", "device_id": "Device ID", "local_key": "Local key", "protocol_version": "Protocol version"}
+        "data": {
+          "host": "IP address",
+          "device_id": "Device ID",
+          "local_key": "Local key",
+          "protocol_version": "Protocol version"
+        }
       },
       "reauth_confirm": {
         "title": "Re-authenticate NuWave OxyPure",
-        "description": "The purifier ({device_id} at {host}) rejected the stored local key. This usually happens after it was re-paired in the app. Enter the new local key and check the protocol version. A guided key fetch from the Tuya cloud may be offered here in a future version.",
-        "data": {"local_key": "Local key", "protocol_version": "Protocol version"}
+        "description": "The purifier ({device_id} at {host}) rejected the stored local key. This usually happens after it was re-paired in an app. Enter the new local key and check the protocol version.",
+        "data": {
+          "local_key": "Local key",
+          "protocol_version": "Protocol version"
+        }
       }
     },
-    "error": {"cannot_connect": "Could not reach the purifier on the local network.", "invalid_auth": "The local key or protocol version was rejected.",
+    "error": {
+      "cannot_connect": "Could not reach the purifier on the local network.",
+      "invalid_auth": "The local key or protocol version was rejected.",
       "cloud_invalid_auth": "The Access ID or Secret was rejected, or the data center is wrong.",
       "cloud_permission": "The project is not authorised for the required APIs. Subscribe it to IoT Core and Authorization Token Management.",
-      "cloud_cannot_connect": "Could not reach the Tuya cloud."},
-    "abort": {"already_configured": "This purifier is already configured.", "reauth_successful": "The new local key was accepted and the integration was reloaded."}
+      "cloud_cannot_connect": "Could not reach the Tuya cloud."
+    },
+    "abort": {
+      "already_configured": "This purifier is already configured.",
+      "reauth_successful": "The new local key was accepted and the integration was reloaded.",
+      "not_nuwave_device": "The discovered device is not a NuWave purifier."
+    }
   },
   "selector": {
-    "cloud_region": {"options": {
-      "us": "Western America", "us-e": "Eastern America", "eu": "Central Europe",
-      "eu-w": "Western Europe", "cn": "China", "in": "India"}}
+    "cloud_region": {
+      "options": {
+        "us": "Western America",
+        "us-e": "Eastern America",
+        "eu": "Central Europe",
+        "eu-w": "Western Europe",
+        "cn": "China",
+        "in": "India"
+      }
+    }
   },
   "entity": {
     "sensor": {
-      "air_quality": {"name": "Air quality"}, "odor": {"name": "Odor"},
-      "timer_remaining": {"name": "Timer remaining"}
+      "air_quality": {
+        "name": "Air quality"
+      },
+      "odor": {
+        "name": "Odor"
+      },
+      "timer_remaining": {
+        "name": "Timer remaining"
+      }
     },
     "binary_sensor": {
-      "clean_filter": {"name": "Clean filter needed"}, "clean_filter_b": {"name": "Clean filter needed (DP 109)"},
-      "replace_filter": {"name": "Replace filter needed"}
+      "clean_filter": {
+        "name": "Clean filter needed"
+      },
+      "clean_filter_b": {
+        "name": "Clean filter needed (DP 109)"
+      },
+      "replace_filter": {
+        "name": "Replace filter needed"
+      }
     },
-    "switch": {"ultimate_clean": {"name": "Ultimate clean"}, "sleep": {"name": "Sleep"}, "eco": {"name": "Eco"}},
-    "select": {"timer": {"name": "Timer"}, "turbo": {"name": "Turbo"}}
+    "switch": {
+      "ultimate_clean": {
+        "name": "Ultimate clean"
+      },
+      "sleep": {
+        "name": "Sleep"
+      },
+      "eco": {
+        "name": "Eco"
+      }
+    },
+    "select": {
+      "timer": {
+        "name": "Timer"
+      },
+      "turbo": {
+        "name": "Turbo"
+      }
+    }
   }
 }

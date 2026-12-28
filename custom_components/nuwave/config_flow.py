@@ -11,12 +11,14 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 from .api import NuWaveAuthError, NuWaveDevice, NuWaveError, scan_lan
 from .cloud import (
     REGION_HOSTS, CloudAuthError, CloudDevice, CloudNoDevicesError, CloudPermissionError,
     TuyaCloudClient,
 )
+from .discovery import DiscoveredDevice, async_probe_device, is_nuwave_product_key
 from .const import (
     CONF_DEVICE_ID, CONF_LOCAL_KEY, CONF_PROTOCOL_VERSION, DEFAULT_PROTOCOL_VERSION,
     DOMAIN, SUPPORTED_PROTOCOL_VERSIONS,
@@ -38,6 +40,34 @@ class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
         # never put in the config entry. The fetched local key is (it is needed).
         self._cloud_devices: dict[str, CloudDevice] = {}
         self._cloud_choice: CloudDevice | None = None
+        self._discovered: DiscoveredDevice | None = None
+
+    async def async_step_dhcp(self, discovery_info: DhcpServiceInfo) -> ConfigFlowResult:
+        """Handle a DHCP hit; the generic Tuya OUI means we must confirm over UDP."""
+        found = await async_probe_device(self.hass, discovery_info.ip)
+        if found is None or not is_nuwave_product_key(found["product_key"]):
+            return self.async_abort(reason="not_nuwave_device")
+        await self.async_set_unique_id(found["device_id"])
+        self._abort_if_unique_id_configured(updates={CONF_HOST: found["ip"]})
+        self._discovered = found
+        self.context["title_placeholders"] = {"host": found["ip"]}
+        return await self.async_step_discovery_confirm()
+
+    async def async_step_discovery_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Show the discovered device and offer guided or manual key entry."""
+        assert self._discovered is not None
+        found = self._discovered
+        self._prefill = {
+            "host": found["ip"], "device_id": found["device_id"],
+            "version": found["version"] if found["version"] in SUPPORTED_PROTOCOL_VERSIONS else "",
+        }
+        return self.async_show_menu(
+            step_id="discovery_confirm",
+            menu_options=["guided", "manual"],
+            description_placeholders={
+                "host": found["ip"], "device_id": found["device_id"], "version": found["version"] or "?",
+            },
+        )
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """First step: guided setup via the user's Tuya IoT project, or manual entry."""
@@ -139,7 +169,9 @@ class NuWaveConfigFlow(ConfigFlow, domain=DOMAIN):
         """Choose which cloud device is the purifier, then look for its LAN address."""
         if user_input is not None:
             self._cloud_choice = self._cloud_devices[user_input["device"]]
-            self._prefill = {}
+            # Keep what DHCP discovery learned if it is this same device.
+            if self._prefill.get("device_id") != self._cloud_choice.device_id:
+                self._prefill = {}
             try:
                 found = await self.hass.async_add_executor_job(scan_lan)
             except Exception:  # noqa: BLE001 - discovery is best effort

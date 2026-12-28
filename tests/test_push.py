@@ -106,6 +106,7 @@ def fast(monkeypatch):
     monkeypatch.setattr(api, "HEARTBEAT_INTERVAL", 0.05)
     monkeypatch.setattr(api, "BACKOFF_MIN", 0.05)
     monkeypatch.setattr(api, "BACKOFF_MAX", 0.2)
+    monkeypatch.setattr(api, "AUTH_RETRY_DELAY", 0.01)
     with patch.object(api.tinytuya, "Device", FakeTuyaDevice):
         yield
 
@@ -169,7 +170,7 @@ async def test_reconnect_after_socket_error():
 
 async def test_auth_error_stops_retries():
     dev, fake = _make()
-    fake.connect_results.append(ERR_KEY)
+    fake.connect_results.extend([ERR_KEY] * 3)
     with pytest.raises(NuWaveAuthError):
         await dev.async_status()
     calls = fake.status_calls
@@ -183,6 +184,7 @@ async def test_auth_error_stops_retries():
 async def test_auth_error_mid_session_stops_retries():
     dev, fake = _make()
     await dev.async_status()
+    fake.connect_results.extend([ERR_KEY] * 3)
     fake.script.append(ERR_KEY)
     assert await _until(lambda: dev.auth_failed)
     calls = fake.status_calls
@@ -286,3 +288,22 @@ async def test_entity_unavailable_only_after_grace_period(hass, monkeypatch):
             break
     assert hass.states.get("fan.nuwave_oxypure").state == "on"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_one_off_key_error_is_not_fatal():
+    """A busy device can fail 3.5 negotiation with the bad-key code."""
+    dev, fake = _make()
+    fake.connect_results.append(ERR_KEY)
+    assert await dev.async_status() == FULL
+    assert not dev.auth_failed
+    await dev.async_close()
+
+
+async def test_heartbeats_do_not_drop_the_connection():
+    """tinytuya's heartbeat(nowait=True) returns None on success."""
+    dev, fake = _make()
+    await dev.async_status()
+    calls = fake.status_calls
+    assert await _until(lambda: fake.heartbeats >= 3)
+    assert dev.connected and fake.status_calls == calls and fake.closed == 0
+    await dev.async_close()

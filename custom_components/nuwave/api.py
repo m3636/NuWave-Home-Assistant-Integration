@@ -36,6 +36,10 @@ BACKOFF_MIN = 1.0  # seconds
 BACKOFF_MAX = 60.0  # seconds
 COMMAND_TIMEOUT = 30.0  # seconds an async caller waits for the worker thread
 JOIN_TIMEOUT = 10.0  # seconds async_close waits for the worker thread
+# A 3.4/3.5 session negotiation also fails with the "bad key" code when the device
+# is merely busy (e.g. another local client), so confirm before giving up.
+AUTH_ATTEMPTS = 3
+AUTH_RETRY_DELAY = 1.0  # seconds
 
 
 class _Command:
@@ -117,7 +121,9 @@ class NuWaveDevice:
         return {str(k): v for k, v in dps.items()}
 
     def _set_blocking(self, dps: dict[str, Any]) -> None:
-        self._check(self._dev.set_multiple_values(dps, nowait=False))
+        result = self._dev.set_multiple_values(dps, nowait=False)
+        if result is not None:  # None: acknowledged with no payload
+            self._check(result)
 
     # ------------------------------------------------------------------ public
 
@@ -260,11 +266,10 @@ class NuWaveDevice:
         if now - self._last_heartbeat >= HEARTBEAT_INTERVAL:
             self._last_heartbeat = now
             try:
-                self._check(self._dev.heartbeat(nowait=True))
-            except NuWaveAuthError as err:
-                self._on_auth_failure(err)
-                return
-            except NuWaveError as err:
+                result = self._dev.heartbeat(nowait=True)
+                if result is not None:  # nowait returns None on success
+                    self._check(result)
+            except NuWaveError as err:  # auth errors are confirmed by reconnecting
                 self._on_failure(err)
                 return
         self._receive_once()
@@ -278,7 +283,14 @@ class NuWaveDevice:
         """(Re)connect by querying the full status; publishes it as a push."""
         self._set_socket_timeout(CONNECT_TIMEOUT)
         try:
-            dps = self._status_blocking()
+            for attempt in range(1, AUTH_ATTEMPTS + 1):
+                try:
+                    dps = self._status_blocking()
+                    break
+                except NuWaveAuthError:
+                    if attempt == AUTH_ATTEMPTS or self._stop.wait(AUTH_RETRY_DELAY):
+                        raise
+                    self._dev.close()
         except NuWaveAuthError as err:
             self._on_auth_failure(err)
             raise
@@ -313,7 +325,8 @@ class NuWaveDevice:
                 self._set_blocking(cmd.dps or {})
                 result = None
         except NuWaveAuthError as err:
-            self._on_auth_failure(err)
+            if self._auth_failed is None:  # not confirmed by _connect yet
+                self._on_failure(err)
             cmd.future.set_exception(err)
         except NuWaveError as err:
             if self._connected:
@@ -332,10 +345,7 @@ class NuWaveDevice:
             if result is None:  # timeout or empty (heartbeat ack) frame
                 return
             dps = self._check(result).get("dps")
-        except NuWaveAuthError as err:
-            self._on_auth_failure(err)
-            return
-        except NuWaveError as err:
+        except NuWaveError as err:  # auth errors are confirmed by reconnecting
             self._on_failure(err)
             return
         except Exception as err:  # noqa: BLE001

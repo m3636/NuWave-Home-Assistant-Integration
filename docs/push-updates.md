@@ -12,8 +12,8 @@ This matters for Eco mode (the purifier toggles its own power) and for changes m
 - Pushed DPs are delivered to Home Assistant on the event loop and merged into the coordinator data.
 - On any socket error it reconnects with exponential backoff (1 s doubling to a 60 s cap). Entities keep their
   last state and become `unavailable` only after the connection has been down for 60 s.
-- A rejected local key / protocol version is treated as an authentication error: retries stop and Home Assistant
-  starts reauthentication. Changing the key creates a fresh connection.
+- A rejected local key / protocol version is confirmed with three connection attempts (a busy device can return
+  the same error), then retries stop and Home Assistant starts reauthentication. Changing the key creates a fresh connection.
 - A slow fallback poll (120 s) remains as a safety net and supplies the initial state.
 - Unloading the entry stops the thread and closes the socket (the join is time limited).
 

@@ -84,8 +84,13 @@ class NuWaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
-            return await self.device.async_status()
+            # status() on a persistent socket may answer with a partial push frame.
+            status = await self.device.async_status()
+            return {**(self.data or {}), **status}
         except NuWaveAuthError as err:
+            # After a successful start, only a confirmed rejection triggers reauth.
+            if self.data is not None and not self.device.auth_failed:
+                raise UpdateFailed(str(err)) from err
             raise ConfigEntryAuthFailed(str(err)) from err
         except NuWaveError as err:
             down = self.device.down_since

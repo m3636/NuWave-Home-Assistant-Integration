@@ -74,6 +74,14 @@ class FakeDevice:
 
     connected = True
 
+    @property
+    def auth_failed(self):
+        if FakeDevice.raises is not None:
+            return isinstance(FakeDevice.raises, NuWaveAuthError)
+        return FakeDevice.good_key is not None and self.local_key != FakeDevice.good_key
+
+    down_since = None
+
     # Push API used by the coordinator (no push in these tests).
     def async_add_listener(self, cb):
         return lambda: None

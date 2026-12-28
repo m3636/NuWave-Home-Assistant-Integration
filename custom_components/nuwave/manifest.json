@@ -3,6 +3,7 @@
   "name": "NuWave Air Purifier",
   "codeowners": ["@m3636"],
   "config_flow": true,
+  "dhcp": [{"macaddress": "3C0B59*"}, {"registered_devices": true}],
   "documentation": "https://github.com/m3636/NuWave-Home-Assistant-Integration",
   "integration_type": "device",
   "iot_class": "local_push",

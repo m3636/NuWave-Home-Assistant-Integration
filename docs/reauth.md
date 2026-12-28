@@ -1,6 +1,6 @@
 # Re-authentication
 
-If the purifier is re-paired in the NuWave app (or its local key otherwise changes), the stored key stops working.
+If the purifier is re-paired in an app (or its local key otherwise changes), the stored key stops working.
 Home Assistant then shows a "Reconfigure / Repair" notice for the integration. You do not need to remove it.
 
 1. Open the notice (Settings > Devices & services > NuWave) and choose to re-authenticate.
@@ -16,10 +16,10 @@ network, the address is not edited here).
 `NuWaveDevice._check` treats tinytuya error code 914 (key missing or wrong length, or 3.4/3.5 session-key
 negotiation failed) and 904 (reply could not be decrypted, how a wrong key looks on 3.3) as an auth failure.
 Timeouts and connection errors (901, 902, 905) and everything else are plain connection failures. Auth failures
-raise `ConfigEntryAuthFailed` (starts reauth, at setup and on later polls); connection failures raise `UpdateFailed`
+raise `ConfigEntryAuthFailed` (starts reauth; a running connection confirms it with three attempts first); connection failures raise `UpdateFailed`
 or `ConfigEntryNotReady` and never start reauth.
 
 Not verified on a real device: the code mapping comes from reading tinytuya 1.20.0 source. A garbled reply (904)
 while the key is still correct would also start reauth; entering the same key then succeeds and clears it.
 
-The guided Tuya cloud key fetch may be offered from this step in a future version.
+The guided Tuya cloud key fetch is not yet offered from this step.
