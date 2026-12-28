@@ -2,6 +2,10 @@
   "config": {
     "step": {
       "user": {"title": "NuWave OxyPure", "description": "Devices found on your network. Pick one or enter details manually.", "data": {"device": "Device"}},
+      "discovery_confirm": {
+        "title": "NuWave OxyPure found",
+        "description": "A NuWave purifier was found at {host} (device ID {device_id}, protocol {version}). Continue to enter its local key."
+      },
       "manual": {
         "title": "Device details",
         "description": "The local key is required. See the README for how to obtain it.",
@@ -9,7 +13,7 @@
       }
     },
     "error": {"cannot_connect": "Could not reach the purifier on the local network.", "invalid_auth": "The local key or protocol version was rejected."},
-    "abort": {"already_configured": "This purifier is already configured."}
+    "abort": {"already_configured": "This purifier is already configured.", "not_nuwave_device": "The discovered device is not a NuWave purifier."}
   },
   "entity": {
     "sensor": {
