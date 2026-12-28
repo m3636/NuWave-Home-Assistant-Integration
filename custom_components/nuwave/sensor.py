@@ -35,6 +35,8 @@ class NuWaveSensor(NuWaveEntity, SensorEntity):
     @property
     def native_value(self):
         v = self._dp(self._dp_id)
+        if self._attr_translation_key == "air_quality" and v == 0:
+            return None  # reported while powered off; recording it would skew history
         if self._attr_translation_key == "odor":  # enum string "1".."3" -> level
             try:
                 return int(v)

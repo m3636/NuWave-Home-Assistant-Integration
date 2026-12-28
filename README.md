@@ -4,7 +4,7 @@ Local-push custom integration for the **NuWave OxyPure 47010** (a Tuya-based Wi-
 
 ## Entities
 - **Fan**: power, 6 speeds, *Auto* preset (Manual is implied by setting a speed)
-- **Sensors**: air quality, odor level (1-3), timer remaining
+- **Sensors**: air quality (unknown while the purifier is off), odor level (1-3), timer remaining
 - **Switches**: Ultimate Clean, Sleep, Eco
 - **Selects**: shut-off timer (0.5-12 h/off), Turbo (0.5-2 h/off)
 - **Binary sensors**: clean-filter needed (replace-filter indicator is disabled, unverified)
@@ -44,6 +44,9 @@ Home Assistant asks for the new key if it changes, and *Reconfigure* on the inte
 - [Hardware test checklist](docs/hardware-testing.md)
 - [Discovery](docs/discovery.md)
 - [Push updates and the one-local-client limit](docs/push-updates.md)
+
+## Versions
+Releases follow [semantic versioning](https://semver.org) (`vMAJOR.MINOR.PATCH`): patch for fixes, minor for new features, and before 1.0 a minor release may also break something. A change to the integration bumps `version` in `manifest.json`; when it reaches `main` and all checks pass, CI publishes the matching GitHub release, which is what HACS shows.
 
 ## Development
 `pip install pytest-homeassistant-custom-component tinytuya && pytest`

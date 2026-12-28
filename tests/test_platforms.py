@@ -60,6 +60,12 @@ async def test_timer_select_maps_values(hass, device):
     device.async_set.assert_awaited_with({dp.DP_TIMER: "3"})
 
 
+async def test_air_quality_is_unknown_while_off(hass, device):
+    device.async_status.return_value = {**STATUS, dp.DP_POWER: False, dp.DP_AIR_QUALITY: 0}
+    await _setup(hass)
+    assert hass.states.get("sensor.nuwave_oxypure_air_quality").state == "unknown"
+
+
 async def test_odor_reads_dp105(hass, device):
     await _setup(hass)
     assert hass.states.get("sensor.nuwave_oxypure_odor").state == "2"

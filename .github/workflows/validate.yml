@@ -20,3 +20,23 @@ jobs:
         with: { python-version: "3.13" }
       - run: pip install pytest-homeassistant-custom-component tinytuya
       - run: pytest
+  release:
+    # Publish vX.Y.Z for the manifest version once everything passes on main.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [hassfest, hacs, tests]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version custom_components/nuwave/manifest.json)
+          if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "manifest version '$version' is not MAJOR.MINOR.PATCH"; exit 1
+          fi
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released"; exit 0
+          fi
+          gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --generate-notes
