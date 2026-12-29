@@ -1,6 +1,6 @@
 # NuWave Air Purifier for Home Assistant
 
-Local-push custom integration for the **NuWave OxyPure 47010** (a Tuya-based Wi-Fi purifier, protocol v3.5 on TCP 6668). HACS-compatible.
+Local-push custom integration for the **NuWave OxyPure 47010** (a Tuya-based Wi-Fi purifier, protocol v3.5 on TCP 6668). HACS-compatible. Other NuWave Wi-Fi purifiers may work too: see [Supported models](#supported-models).
 
 ## Entities
 - **Fan**: power, 6 speeds, *Auto* preset (Manual is implied by setting a speed)
@@ -13,6 +13,20 @@ Local-push custom integration for the **NuWave OxyPure 47010** (a Tuya-based Wi-
 
 ## Status: alpha
 The DP map ([`dp_map.py`](custom_components/nuwave/dp_map.py), the only place ids live) was confirmed by toggle-and-diff on one device; DP110 (replace filter) is unverified.
+
+## Supported models
+Only the 47010 has been tested on a real unit. The rest is an estimate from NuWave's manuals; the reasoning and sources are in [docs/supported-models.md](docs/supported-models.md).
+
+| Support | Models |
+| --- | --- |
+| **Full** (tested) | OxyPure Smart 47010 |
+| **Likely** (same product, untested) | OxyPure Smart 47011, 47012, 47013 |
+| **Partial** (Wi-Fi and NuWave Connect, different design) | OxyPure Smart 47001, OxyPure Zero / E1000 47251, 47261, 47262, Zero E500 47351, 47361, Zero Plus 47602, Forever 47901, Forever Plus 47607 |
+| **No** | OxyPure HEPA 47501/47502, OxyPure Portable 47411, HEPA 500 Portable 47401/47402 (no Wi-Fi); NuWave ovens and other kitchen appliances (not purifiers) |
+
+Partial means power and fan speed should work, but some entities may be wrong or empty and features such as Air Flow Angle have no entity. A model other than the 47010 may not show up under *Discovered*; add it with guided or manual setup instead.
+
+**Own a model other than the 47010?** Please [report how it works](https://github.com/m3636/NuWave-Home-Assistant-Integration/issues/new?template=new_model.yml). The form asks for the redacted diagnostics file, which is what's needed to map its data points.
 
 ## Install
 1. In HACS, open the menu > *Custom repositories*, add `https://github.com/m3636/NuWave-Home-Assistant-Integration` with type *Integration*, and download **NuWave Air Purifier**. Without HACS, copy `custom_components/nuwave` into your `config/custom_components/`.
@@ -40,6 +54,7 @@ Home Assistant asks for the new key if it changes, and *Reconfigure* on the inte
 [Debug logging and diagnostics](docs/troubleshooting.md) explains what to collect for a bug report.
 
 ## More
+- [Supported models](docs/supported-models.md)
 - [Troubleshooting, debug logging and diagnostics](docs/troubleshooting.md)
 - [Hardware test checklist](docs/hardware-testing.md)
 - [Discovery](docs/discovery.md)

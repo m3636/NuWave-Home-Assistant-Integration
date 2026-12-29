@@ -1,0 +1,85 @@
+name: Test a NuWave model
+description: Report how the integration works with a NuWave model other than the OxyPure 47010.
+title: "[Model] "
+labels: ["model-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. See [supported models](https://github.com/m3636/NuWave-Home-Assistant-Integration/blob/main/docs/supported-models.md) for what is known so far.
+
+        **Never paste your local key, device ID, IP address or Tuya IoT credentials.** The diagnostics download below already removes them. Do not attach `tinytuya` debug logs: they can contain the key.
+  - type: input
+    id: model
+    attributes:
+      label: Model number
+      description: From the label on the back or bottom of the unit, for example 47011.
+      placeholder: "470xx"
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Product name and where you bought it
+      placeholder: "OxyPure Zero E500, Costco"
+  - type: input
+    id: integration_version
+    attributes:
+      label: Integration version
+      placeholder: "0.2.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: How did you add it?
+      options:
+        - It appeared under Discovered
+        - Guided setup (Tuya IoT project)
+        - Manual key entry
+        - I could not add it
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol version that connected
+      options: ["3.5", "3.4", "3.3", "None worked", "Not sure"]
+  - type: checkboxes
+    id: working
+    attributes:
+      label: What works from Home Assistant?
+      description: Tick each one you tried that the unit followed or reported correctly.
+      options:
+        - label: Power on and off
+        - label: Fan speeds 1-6
+        - label: Auto preset
+        - label: Ultimate Clean
+        - label: Sleep
+        - label: Eco
+        - label: Timer
+        - label: Turbo
+        - label: Air quality sensor
+        - label: Odor sensor
+        - label: Clean-filter indicator
+        - label: Changes made on the unit show up within a few seconds
+  - type: textarea
+    id: not_working
+    attributes:
+      label: What is wrong or missing?
+      description: Entities that show the wrong value, controls that do nothing, and features the unit has that Home Assistant does not show (for example Air Flow Angle or Mute).
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        Settings > Devices & services > NuWave Air Purifier > the device's menu > Download diagnostics. Paste the file here. The `dps` section is what maps your model's data points.
+        If you can, also say which DP changed when you pressed each button on the unit (turn on debug logging and look for `Pushed update from purifier`).
+      render: json
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: I checked that nothing above contains my local key, device ID, IP address or account details.
+          required: true
