@@ -43,6 +43,8 @@ class NuWaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._unsubs: list[CALLBACK_TYPE] = []
         self._down_timer: CALLBACK_TYPE | None = None
         self._confirm_timer: CALLBACK_TYPE | None = None
+        # DPs written and not yet read back.
+        self._settling: dict[str, Any] = {}
 
     @callback
     def async_start_push(self) -> None:
@@ -62,7 +64,11 @@ class NuWaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def _handle_push(self, dps: dict[str, Any]) -> None:
-        self.async_set_updated_data({**(self.data or {}), **dps})
+        # While a write settles, the unit can report the value it had before (at
+        # power-on it restores the old speed first). The read-back has the last word.
+        dps = {k: v for k, v in dps.items() if k not in self._settling or self._settling[k] == v}
+        if dps:
+            self.async_set_updated_data({**(self.data or {}), **dps})
 
     @callback
     def _handle_state(self, connected: bool, auth_failed: bool) -> None:
@@ -89,6 +95,7 @@ class NuWaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_confirm(self, _now: Any) -> None:
         self._confirm_timer = None
+        self._settling.clear()
         await self.async_refresh()
 
     @callback
@@ -117,11 +124,14 @@ class NuWaveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_set_dps(self, dps: dict[str, Any]) -> None:
         """Write DPs, merge them optimistically, then confirm with a later read."""
+        self._cancel_confirm_timer()  # an earlier write's read-back must not end this one's
+        self._settling.update(dps)  # before sending: reports can beat the await
         try:
             await self.device.async_set(dps)
         except NuWaveError as err:
+            self._settling.clear()
             raise UpdateFailed(str(err)) from err
         self.async_set_updated_data({**(self.data or {}), **dps})
         # Catches a command the purifier ignored. Pushes do not cancel this timer.
-        self._cancel_confirm_timer()
+        self._cancel_confirm_timer()  # a concurrent write may have set one
         self._confirm_timer = async_call_later(self.hass, CONFIRM_DELAY, self._async_confirm)

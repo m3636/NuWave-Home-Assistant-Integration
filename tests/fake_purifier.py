@@ -43,6 +43,8 @@ class FakePurifier:
         self._stale: tuple[float, dict] = (0.0, {})
         self.side_effects: dict = {}  # extra DPs the unit changes on the next write
         self.interim: dict = {}  # reported once before the next write takes effect
+        self.flicker: dict = {}  # then this, e.g. the speed restored at power-on
+        self.ignored: set[str] = set()  # writes to these are acknowledged only
         self._client: socket.socket | None = None
         self._workers: list[threading.Thread] = []
         self._key = self.local_key
@@ -163,6 +165,9 @@ class FakePurifier:
                     body = json.loads(payload.removeprefix(VERSION_HEADER))
                     changes = body["data"]["dps"]
                     self.writes.append(changes)
+                    if self.ignored & set(changes):
+                        self._send(msg.cmd, b"")
+                        continue
                     self._stale = (time.monotonic() + self.query_lag, dict(self.dps))
                     changes = {**changes, **self.side_effects}
                     self.side_effects = {}
@@ -171,6 +176,9 @@ class FakePurifier:
                     if self.interim:  # e.g. speed 1 on the way to the asked speed
                         self._push(self.interim)
                         self.interim = {}
+                    if self.flicker:
+                        self._push(self.flicker)
+                        self.flicker = {}
                     self._push(changes)  # ... then the state report
                 elif msg.cmd == CT.HEART_BEAT:
                     self.heartbeats += 1
